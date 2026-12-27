@@ -5,8 +5,9 @@
 // Dynamic standings are built from individual race records.
 // =============================================
 
-import { getMeetings, getRaceSessions, getSessionDrivers, getFinishingOrder, getStints, getSessions, getLaps, safeEnrichDrivers, registerDriverNationalityFromRecord, isApiLocked, getOfficialStandings, getSnapshot, translateNationalityToCountry } from './api.js';
+import { getMeetings, getRaceSessions, getSessionDrivers, getFinishingOrder, getStints, getSessions, getLaps, safeEnrichDrivers, registerDriverNationalityFromRecord, isApiLocked, getOfficialStandings, getSnapshot, getNationalities, translateNationalityToCountry } from './api.js';
 import { isPast, getPointsForPosition, useSeasonNationalities } from './utils.js';
+import { loadPhotos, photoOf } from './driver-photos.js';
 import { dbGet, dbSet, dbDelete, dbGetAllKeys, dbGetMultiple } from './db.js';
 
 const LS_RACE_PREFIX = 'f1c_compiled_race_';
@@ -126,7 +127,7 @@ function computeOrderFromLaps(laps) {
  * Zero-corruption standings: a single failed race fetch doesn't block others or corrupt the cache.
  */
 export async function getSeasonData(year) {
-  const seasonData = await loadSeasonData(year);
+  const [seasonData, nationalities] = await Promise.all([loadSeasonData(year), getNationalities(year), loadPhotos()]);
   if (Number(year) <= 2022 && !officialStandingsByYear.has(year)) {
     const official = await getOfficialStandings(year).catch(err => {
       console.warn(`[Season] Official ${year} standings unavailable, using computed totals:`, err?.message || err);
@@ -134,8 +135,8 @@ export async function getSeasonData(year) {
     });
     if (official) officialStandingsByYear.set(year, official);
   }
-  useSeasonNationalities([...(seasonData.drivers?.values() || [])]
-    .map(d => [d.name_acronym, translateNationalityToCountry(d.nationality)])
+  useSeasonNationalities([...nationalities, ...[...(seasonData.drivers?.values() || [])].map(d => [d.name_acronym, d.nationality])]
+    .map(([acronym, nationality]) => [acronym, translateNationalityToCountry(nationality)])
     .filter(([, country]) => country));
   return seasonData;
 }
@@ -1623,7 +1624,7 @@ export function computeStandingsFromSeason(seasonData, roundOrExcludeLast = fals
         team_name: resolvedTeamName,
         team_colour: resolvedTeamColour,
         teams,
-        headshot_url: info.headshot_url
+        headshot_url: photoOf({ ...info, team_name: resolvedTeamName }, seasonData.year)
       };
     })
     .sort((a, b) => {

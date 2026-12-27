@@ -8,7 +8,7 @@
 //  - In-flight request deduplication
 // =============================================
 
-import { getDriverHeadshot, DRIVER_NATIONALITY, cleanExternalData } from './utils.js';
+import { DRIVER_NATIONALITY, cleanExternalData } from './utils.js';
 import { dbGet, dbSet, dbClear, dbGetAllKeys, dbGetAllEntries, dbDelete, dbGetCount } from './db.js';
 
 const NATIONALITY_TO_COUNTRY = {
@@ -53,7 +53,11 @@ const NATIONALITY_TO_COUNTRY = {
   'liechtenstein': { country: 'Liechtenstein', code: 'li' },
   'indonesian': { country: 'Indonesia', code: 'id' },
   'malaysian': { country: 'Malaysia', code: 'my' },
-  'moroccan': { country: 'Morocco', code: 'ma' }
+  'moroccan': { country: 'Morocco', code: 'ma' },
+  'estonian': { country: 'Estonia', code: 'ee' },
+  'czech': { country: 'Czechia', code: 'cz' },
+  'bulgarian': { country: 'Bulgaria', code: 'bg' },
+  'liechtensteiner': { country: 'Liechtenstein', code: 'li' }
 };
 
 export function translateNationalityToCountry(nationality) {
@@ -588,7 +592,6 @@ async function loadHistoricalSeason(year) {
       full_name: `${d.givenName} ${d.familyName}`,
       team_name: cName,
       team_colour: teamColour,
-      headshot_url: getDriverHeadshot(acronym, year <= 2022 ? 2023 : year) || null,
       nationality: d.nationality
     };
   };
@@ -1333,6 +1336,17 @@ export function getSnapshot(year) {
   return snapshots.get(y);
 }
 
+/** [acronym, nationality] pairs of a 2023+ season. OpenF1 no longer says where drivers are from. */
+let nationalityLists = null;
+export async function getNationalities(year) {
+  if (!(Number(year) >= 2023) || typeof location === 'undefined') return [];
+  nationalityLists ||= fetch('./data/nationalities.json').then(r => (r.ok ? r.json() : Promise.reject(r.status))).catch(() => {
+    nationalityLists = null; // try again next time
+    return {};
+  });
+  return Object.entries((await nationalityLists)[year] || {});
+}
+
 /** The calendar inside a file is trusted if the season is over or the file is recent. */
 async function getSnapshotCalendar(year) {
   const snap = await getSnapshot(year);
@@ -1819,10 +1833,6 @@ function mergeDriverFields(target, patch) {
   if (!target.headshot_url && patch.headshot_url) {
     target.headshot_url = patch.headshot_url;
   }
-  if (!target.headshot_url && target.name_acronym) {
-    const fallbackHeadshot = getDriverHeadshot(target.name_acronym);
-    if (fallbackHeadshot) target.headshot_url = fallbackHeadshot;
-  }
   registerDriverNationalityFromRecord(target);
   return target;
 }
@@ -2125,8 +2135,7 @@ export async function enrichDriversForSession(rawDrivers, sessionKey, knownResul
           first_name: entry.givenName || null,
           last_name: entry.familyName || null,
           team_name: resolvedTeam?.team_name || null,
-          team_colour: resolvedTeam?.team_colour || null,
-          headshot_url: acronym ? getDriverHeadshot(acronym) : null
+          team_colour: resolvedTeam?.team_colour || null
         });
 
         if (resolvedTeam?.team_name && !allWeekendTeams.has(resolvedTeam.team_name)) {

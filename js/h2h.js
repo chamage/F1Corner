@@ -6,6 +6,7 @@
 import { getOvertakes, getPits } from './api.js';
 import { getSeasonData, computeStandingsFromSeason } from './season-data.js';
 import { getTeamColor, isPast, getPointsForPosition, $, $$ } from './utils.js';
+import { photoAt } from './driver-photos.js';
 import { getFavorites, isFavoriteDriver, isFavoriteTeam } from './favorites.js';
 
 let h2hDrivers = [];
@@ -287,7 +288,7 @@ function updateHeadshots() {
   const defaultImg = BLANK_HEADSHOT;
 
   if (d1) {
-    img1.src = d1.headshot_url || defaultImg;
+    img1.src = photoAt(d1.headshot_url, 80);
     img1.style.borderColor = getTeamColor(d1.team_colour);
   } else {
     img1.src = defaultImg;
@@ -295,7 +296,7 @@ function updateHeadshots() {
   }
 
   if (d2) {
-    img2.src = d2.headshot_url || defaultImg;
+    img2.src = photoAt(d2.headshot_url, 80);
     img2.style.borderColor = getTeamColor(d2.team_colour);
   } else {
     img2.src = defaultImg;

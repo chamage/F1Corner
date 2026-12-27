@@ -5,6 +5,7 @@
 
 import { getSeasonData, computeStandingsFromSeason } from './season-data.js';
 import { getTeamColor, getDriverFlagImg } from './utils.js';
+import { photoAt } from './driver-photos.js';
 
 const STORAGE_KEY = 'pitcorner_favorites_v1';
 
@@ -220,7 +221,7 @@ function renderFavoritesModalBody() {
           const color = getTeamColor(d.team_colour);
           const rank = drivers.indexOf(d) + 1;
           const avatar = d.headshot_url
-            ? `<img class="fav-pick-avatar" src="${escapeAttr(d.headshot_url)}" alt="${escapeAttr(d.name_acronym)}" loading="lazy" data-img-error="next"><span class="fav-pick-monogram" style="display:none;border-color:${color};color:${color};">${escapeAttr(d.name_acronym)}</span>`
+            ? `<img class="fav-pick-avatar" src="${escapeAttr(photoAt(d.headshot_url, 36))}" alt="${escapeAttr(d.name_acronym)}" loading="lazy" data-img-error="next"><span class="fav-pick-monogram" style="display:none;border-color:${color};color:${color};">${escapeAttr(d.name_acronym)}</span>`
             : `<span class="fav-pick-monogram" style="border-color:${color};color:${color};">${escapeAttr(d.name_acronym)}</span>`;
 
           return `

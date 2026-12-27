@@ -6,6 +6,7 @@
 import { getMeetings, getOvertakes } from './api.js';
 import { getSeasonData, computeStandingsFromSeason } from './season-data.js';
 import { cleanExternalData, isPast, isThisWeek, formatDateRange, formatLapTime, getTeamColor, $, textOn } from './utils.js';
+import { photoAt } from './driver-photos.js';
 import { drawLineChart, withTeammateDashes } from './charts.js';
 import { showWeekendTimes } from './weekend-times.js';
 import { showDriverProfile } from './driver-profile.js';
@@ -69,7 +70,7 @@ function renderCommandFavorites(ctx) {
       }
 
       const avatar = d.headshot_url
-        ? `<img class="cmd-fav-avatar" src="${d.headshot_url}" alt="${d.name_acronym}" loading="lazy" data-img-error="hide">`
+        ? `<img class="cmd-fav-avatar" src="${photoAt(d.headshot_url, 44)}" alt="${d.name_acronym}" loading="lazy" data-img-error="hide">`
         : `<span class="cmd-driver-monogram" style="border-color:${color};color:${color};">${d.name_acronym}</span>`;
 
       cards.push(`

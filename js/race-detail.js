@@ -12,6 +12,7 @@ import { setStandingsRound } from './standings.js';
 import { isFavoriteDriver, isFavoriteTeam } from './favorites.js';
 import { isProfileOpen, surname } from './profile-modal.js';
 import { openRaceDriver, openRaceDriverError, openRaceDriverLoading } from './race-driver.js';
+import { loadPhotos, photoAt, withPhotos } from './driver-photos.js';
 import { showWeekendTimes } from './weekend-times.js';
 
 let currentTab = 'results';
@@ -1114,7 +1115,8 @@ export async function loadRaceDetail(sessionKey, meetingInfo, { scroll = true } 
 
 
     const order = defaultSession.results || [];
-    const driverMap = buildDriverMap(drivers);
+    await loadPhotos();
+    const driverMap = buildDriverMap(withPhotos(drivers, year));
 
     // Initial minimal cache
     raceDataCache = { 
@@ -1522,7 +1524,7 @@ function renderRaceResults(container) {
         <td>
           <div class="driver-cell">
             <div class="team-color-bar" style="background:${teamColor}"></div>
-            <img class="driver-headshot" src="${d.headshot_url || ''}" alt="${d.name_acronym}" loading="lazy" data-img-error="hide" style="width:32px;height:32px;">
+            <img class="driver-headshot" src="${photoAt(d.headshot_url, 38)}" alt="${d.name_acronym}" loading="lazy" data-img-error="hide" style="width:32px;height:32px;">
             <div class="driver-info">
               <div class="driver-name" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                 <span>${d.full_name || d.name_acronym}</span>
@@ -1818,7 +1820,7 @@ function renderSessionResults(container) {
         <td>
           <div class="driver-cell">
             <div class="team-color-bar" style="background:${teamColor}"></div>
-            <img class="driver-headshot" src="${d.headshot_url || ''}" alt="${d.name_acronym}" loading="lazy" data-img-error="hide" style="width:32px;height:32px;">
+            <img class="driver-headshot" src="${photoAt(d.headshot_url, 38)}" alt="${d.name_acronym}" loading="lazy" data-img-error="hide" style="width:32px;height:32px;">
             <div class="driver-info">
               <div class="driver-name" style="display:flex;align-items:center;gap:6px;">
                 <span>${d.full_name || d.name_acronym}</span>
@@ -2268,7 +2270,7 @@ function renderStartingGrid(container) {
           </div>
 
           <div class="sg-driver-main">
-            <img class="sg-driver-avatar" src="${d.headshot_url || ''}" alt="${d.name_acronym}" loading="lazy" data-img-error="hide">
+            <img class="sg-driver-avatar" src="${photoAt(d.headshot_url, 38)}" alt="${d.name_acronym}" loading="lazy" data-img-error="hide">
             <div class="sg-driver-meta">
               <div class="sg-driver-name-line">
                 ${getDriverFlagImg(d.name_acronym)}
@@ -2330,7 +2332,7 @@ function renderStartingGrid(container) {
                     <div class="sg-lap-box mono">${entry.lapTime ? formatLapTime(entry.lapTime) : '—'}</div>
                   </div>
                   <div class="sg-driver-main">
-                    <img class="sg-driver-avatar" src="${d.headshot_url || ''}" alt="${d.name_acronym}" loading="lazy" data-img-error="hide">
+                    <img class="sg-driver-avatar" src="${photoAt(d.headshot_url, 38)}" alt="${d.name_acronym}" loading="lazy" data-img-error="hide">
                     <div class="sg-driver-meta">
                       <div class="sg-driver-name-line">
                         ${getDriverFlagImg(d.name_acronym)}
@@ -2398,7 +2400,7 @@ function renderStartingGrid(container) {
                   <td>
                     <div class="driver-cell">
                       <div class="team-color-bar" style="background:${teamColor}"></div>
-                      <img class="driver-headshot" src="${d.headshot_url || ''}" alt="${d.name_acronym}" loading="lazy" data-img-error="hide" style="width:32px;height:32px;">
+                      <img class="driver-headshot" src="${photoAt(d.headshot_url, 38)}" alt="${d.name_acronym}" loading="lazy" data-img-error="hide" style="width:32px;height:32px;">
                       <div class="driver-info">
                         <div class="driver-name" style="display:flex;align-items:center;gap:6px;">
                           ${getDriverFlagImg(d.name_acronym)}
@@ -5281,7 +5283,7 @@ async function switchRaceDetailSession(sessionType) {
     if (raceDataCache !== cache || cache.sessionKey !== session.session_key) return;
     if (sessionDrivers && sessionDrivers.length > 0) {
       raceDataCache.drivers = sessionDrivers;
-      raceDataCache.driverMap = buildDriverMap(sessionDrivers);
+      raceDataCache.driverMap = buildDriverMap(withPhotos(sessionDrivers, cache.meetingInfo.year || new Date(cache.meetingInfo.date_start).getFullYear()));
     }
   } catch (err) {
     console.warn('[Race Detail] Failed to fetch session drivers:', err);

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pitcorner-shell-v161'; // v161: v4.3.0 simpler driver, team and race driver pop-ups
+const CACHE_NAME = 'pitcorner-shell-v162'; // v162: v4.3.0 season driver photos
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -24,6 +24,7 @@ const STATIC_ASSETS = [
   './js/highlights.js',
   './js/profile-modal.js',
   './js/race-driver.js',
+  './js/driver-photos.js',
   './js/weekend-times.js',
   './js/team-profile.js',
   './js/feedback-support.js',

@@ -463,6 +463,14 @@ export function showChangelogModal() {
                 <span class="changelog-tag improved">Improved</span>
                 <span>Session times are grouped by day, with a countdown to the next session.</span>
               </li>
+              <li class="changelog-item">
+                <span class="changelog-tag improved">Improved</span>
+                <span>Driver photos are sharper and match the season you are viewing, from 2019 on. Many earlier drivers have a photo now too.</span>
+              </li>
+              <li class="changelog-item">
+                <span class="changelog-tag fixed">Fixed</span>
+                <span>Stand-in drivers, such as Câmara and Hirakawa in 2026, now have their nationality and flag.</span>
+              </li>
             </ul>
           </div>
 
@@ -1644,13 +1652,6 @@ export function showRoadmapModal() {
                 <div>
                   <strong style="color: var(--text-primary); display: block; font-size: 0.85rem; margin-bottom: 2px;">More languages</strong>
                   <span>PitCorner in languages other than English.</span>
-                </div>
-              </li>
-              <li class="changelog-item">
-                <span class="roadmap-tag planned">Planned</span>
-                <div>
-                  <strong style="color: var(--text-primary); display: block; font-size: 0.85rem; margin-bottom: 2px;">Better driver photos</strong>
-                  <span>Sharp portraits for every current driver.</span>
                 </div>
               </li>
               <li class="changelog-item">

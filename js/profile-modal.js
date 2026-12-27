@@ -5,6 +5,7 @@
 // =============================================
 
 import { ordinal, textOn } from './utils.js';
+import { isCutout, photoAt, photoCredit } from './driver-photos.js';
 
 const OUT_WORDS = { DNF: 'retired', DNS: 'did not start', DSQ: 'was disqualified' };
 
@@ -91,6 +92,8 @@ export function openProfile(p) {
     </button>`;
   const pinInner = on => `<i class="ic ic-${on ? 'starred' : 'star'}" aria-hidden="true"></i><span>${on ? 'Favorite' : 'Add to favorites'}</span>`;
 
+  const credit = photoCredit(p.photo);
+
   modal.innerHTML = `
     <div class="pf" role="dialog" aria-modal="true" aria-label="${esc(p.name)}" tabindex="-1" style="--team:${p.color};--on-team:${textOn(p.color)};">
       <div class="pf-bar">
@@ -105,7 +108,7 @@ export function openProfile(p) {
           <div class="pf-sub">${p.subHtml}</div>
         </div>
         ${p.flag ? `<img class="pf-flag" src="${esc(p.flag)}" alt="" data-img-error="hide">` : ''}
-        ${p.photo ? `<img class="pf-photo" src="${esc(p.photo)}" alt="" data-img-error="hide">` : ''}
+        ${p.photo ? `<img class="pf-photo${isCutout(p.photo) ? '' : ' is-framed'}" src="${esc(photoAt(p.photo, 150))}" alt="" data-img-error="hide">` : ''}
       </header>
       <div class="pf-body">
         <p class="pf-summary">${p.isChampion ? '<i class="ic ic-trophy" aria-hidden="true"></i>' : ''}<span>${esc(p.summary)}</span></p>
@@ -113,6 +116,7 @@ export function openProfile(p) {
           ${p.stats.map(([value, label, note]) => `<div><dt>${value === 1 ? label.replace(/s$/, '') : label}</dt><dd>${value}</dd>${note ? `<dd class="pf-note">${note}</dd>` : ''}</div>`).join('')}
         </dl>` : ''}
         ${p.sections}
+        ${credit ? `<p class="pf-credit">Photo: ${esc(credit.author)}, <a href="${esc(credit.page)}" target="_blank" rel="noopener">${esc(credit.license)}, Wikimedia Commons</a>. Cropped.</p>` : ''}
       </div>
     </div>`;
 

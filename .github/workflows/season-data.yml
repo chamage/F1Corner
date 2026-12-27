@@ -31,6 +31,8 @@ jobs:
           node-version: 22
       - name: Collect new results
         run: node scripts/build-data.mjs
+      - name: Look for new driver photos and nationalities
+        run: node scripts/build-drivers.mjs
       - name: Save them to the repository
         if: always()
         run: |

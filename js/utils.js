@@ -249,43 +249,6 @@ export function $$(selector) {
   return document.querySelectorAll(selector);
 }
 
-// ── Official F1 Driver Photo URL Mapper ──
-
-const OFFICIAL_F1_PHOTOS = {
-  VER: 'versta01',
-  HAM: 'hamilt01',
-  LEC: 'lecler01',
-  NOR: 'norris01',
-  SAI: 'sainz01',
-  PIA: 'piastr01',
-  RUS: 'russel01',
-  PER: 'perez01',
-  ALO: 'alonso01',
-  STR: 'stroll01',
-  GAS: 'gasly01',
-  OCO: 'ocon01',
-  ALB: 'albon01',
-  TSU: 'tsunod01',
-  HUL: 'hulken01',
-  BOT: 'bottas01',
-  LAW: 'lawson01',
-  COL: 'colapi01',
-  BEA: 'bearma01',
-  ANT: 'antone01',
-  BOR: 'bortol01',
-  HAD: 'hadjar01',
-  ZHO: 'guanyu01',
-  MAG: 'magnus01',
-  SAR: 'sargea01',
-  LIN: 'lindba01'
-};
-
-export function getDriverHeadshot(acronym, year = 2025) {
-  const file = OFFICIAL_F1_PHOTOS[acronym?.toUpperCase()];
-  if (!file) return null;
-  return `https://media.formula1.com/d_driver_fallback_image.png/content/dam/fom-website/drivers/${year}Drivers/${file}.png`;
-}
-
 // ── Official F1 Nationalities & Universal Flags ──
 
 export const DRIVER_NATIONALITY = {

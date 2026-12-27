@@ -4,6 +4,7 @@
 // =============================================
 
 import { getTeamColor, getPointsForPosition, getDriverFlagImg, $ } from './utils.js';
+import { photoAt } from './driver-photos.js';
 import { drawSparkline } from './charts.js';
 import { showDriverProfile } from './driver-profile.js';
 import { showTeamProfile } from './team-profile.js';
@@ -238,7 +239,7 @@ export function renderDriverStandings(standings, container) {
         <td>
           <div class="driver-cell">
             <div class="team-color-bar" style="background:${teamColor}"></div>
-            <img class="driver-headshot" src="${d.headshot_url || ''}" alt="${d.name_acronym}" loading="lazy" data-img-error="hide">
+            <img class="driver-headshot" src="${photoAt(d.headshot_url, 40)}" alt="${d.name_acronym}" loading="lazy" data-img-error="hide">
             <div class="driver-info">
               <div class="driver-name" style="display:flex;align-items:center;gap:6px;">
                 ${getDriverFlagImg(d.name_acronym, 'width:15px;box-shadow:none;border-radius:1px;flex-shrink:0;')}

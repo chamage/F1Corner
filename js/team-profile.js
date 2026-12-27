@@ -6,6 +6,7 @@
 
 import { getTeamColor, ordinal } from './utils.js';
 import { getTeamHighlights, renderHighlights } from './highlights.js';
+import { isCutout, photoAt } from './driver-photos.js';
 import { isFavoriteTeam, toggleFavoriteTeam } from './favorites.js';
 import { showDriverProfile } from './driver-profile.js';
 import {
@@ -105,7 +106,7 @@ export function showTeamProfile(team, standings) {
       <ul class="pf-drivers">
         ${drivers.map(d => `
           <li><button type="button" class="pf-driver" data-open-driver="${esc(d.name_acronym)}" style="--shade:${d.shade}">
-            <span class="pf-driver-photo">${d.headshot_url ? `<img src="${esc(d.headshot_url)}" alt="" data-img-error="hide">` : ''}</span>
+            <span class="pf-driver-photo">${d.headshot_url ? `<img${isCutout(d.headshot_url) ? '' : ' class="is-framed"'} src="${esc(photoAt(d.headshot_url, 60))}" alt="" data-img-error="hide">` : ''}</span>
             <span class="pf-driver-name"><strong>${esc(d.full_name || d.name_acronym)}</strong><small>${[
               d.races.length < entered.length ? count(d.races.length, 'race') : '',
               d.wins ? count(d.wins, 'win') : '',
