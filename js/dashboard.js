@@ -5,9 +5,9 @@
 
 import { getMeetings, getOvertakes } from './api.js';
 import { getSeasonData, computeStandingsFromSeason } from './season-data.js';
-import { cleanExternalData, isPast, isThisWeek, formatDateRange, formatLapTime, getTeamColor, $ } from './utils.js';
+import { cleanExternalData, isPast, isThisWeek, formatDateRange, formatLapTime, getTeamColor, $, textOn } from './utils.js';
 import { drawLineChart, withTeammateDashes } from './charts.js';
-import { showFutureRaceSchedule } from './race-detail.js';
+import { showWeekendTimes } from './weekend-times.js';
 import { showDriverProfile } from './driver-profile.js';
 import { showTeamProfile } from './team-profile.js';
 import { setStandingsView } from './standings.js';
@@ -214,12 +214,6 @@ function getPosDeltaBadge(change) {
   }
   const abs = Math.abs(change);
   return `<span class="cmd-pos-delta down" title="Down ${abs} since previous round"><i class="ic ic-fall" aria-hidden="true"></i>${abs}</span>`;
-}
-
-/** Black or white text, whichever is easier to read on a team colour. */
-function textOn(hex) {
-  const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) || 0);
-  return (r * 299 + g * 587 + b * 114) / 1000 > 125 ? '#101113' : '#ffffff';
 }
 
 /** One line of the timing tower. */
@@ -516,7 +510,7 @@ function renderRaceCenter({
   const scheduleBtn = document.getElementById('cmd-schedule-btn');
   if (scheduleBtn && nextUpcoming) {
     scheduleBtn.addEventListener('click', () => {
-      showFutureRaceSchedule(nextUpcoming);
+      showWeekendTimes(nextUpcoming);
     });
   }
 

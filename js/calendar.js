@@ -6,7 +6,7 @@
 import { getMeetings } from './api.js';
 import { getSeasonData } from './season-data.js';
 import { isPast, isThisWeek, formatDateRange, $ } from './utils.js';
-import { showFutureRaceSchedule } from './race-detail.js';
+import { showWeekendTimes } from './weekend-times.js';
 
 let onRaceSelect = null;
 let pendingMeetingSelection = null;
@@ -300,7 +300,7 @@ export async function initCalendar(year) {
             onRaceSelect(raceSession.session_key, gp, { scroll: !autoSelecting });
           }
         } else {
-          showFutureRaceSchedule(gp);
+          showWeekendTimes(gp);
         }
       });
 

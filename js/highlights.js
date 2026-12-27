@@ -4,6 +4,7 @@
 // Each rule returns { icon, title, desc }; icon is a name from the .ic set in theme.css.
 // =============================================
 
+import { surname } from './profile-modal.js';
 import { formatRoundRanges, ordinal } from './utils.js';
 
 const finished = r => (r.status || 'FINISHED') === 'FINISHED';
@@ -214,7 +215,7 @@ export function getTeamHighlights({
     add('trophy', 'Race winners', wins === 1 && won.length === 1
       ? `Won the Grand Prix at ${places(won)}.`
       : `Won ${many(wins, ...GPS)}${inARow(longestRun(gps, w => w.hasWin), 3)}.`);
-    const winners = new Set(won.flatMap(w => w.gpEntries.filter(e => finished(e.res) && e.res.position === 1).map(e => e.driver.name_acronym)));
+    const winners = new Set(won.flatMap(w => w.gpEntries.filter(e => finished(e.res) && e.res.position === 1).map(e => surname(e.driver))));
     if (winners.size > 1) {
       add('helmet', winners.size === 2 ? 'Two winning drivers' : `${winners.size} winning drivers`, `${placeList([...winners])} each won a Grand Prix.`);
     }
@@ -270,20 +271,16 @@ export function getTeamHighlights({
   return list;
 }
 
-export function renderHighlights(list, color) {
+/** The most telling ones first; the rest behind a button. */
+export function renderHighlights(list, shown = 6) {
   if (list.length === 0) return '';
   return `
-    <div class="dm-section-title">Season highlights (${list.length})</div>
-    <ul class="dm-highlights" style="--hl:${color};">
-      ${list.map(h => `
-        <li class="dm-highlight">
-          <i class="ic ic-${h.icon}" aria-hidden="true"></i>
-          <div>
-            <div class="dm-highlight-title">${h.title}</div>
-            <div class="dm-highlight-desc">${h.desc}</div>
-          </div>
-        </li>
-      `).join('')}
-    </ul>
+    <section class="pf-section">
+      <h3>Season highlights</h3>
+      <ul class="pf-highlights">
+        ${list.map((h, i) => `<li${i >= shown ? ' hidden' : ''}><i class="ic ic-${h.icon}" aria-hidden="true"></i><div><strong>${h.title}</strong><span>${h.desc}</span></div></li>`).join('')}
+      </ul>
+      ${list.length > shown ? `<button type="button" class="text-btn pf-more">Show ${list.length - shown} more</button>` : ''}
+    </section>
   `;
 }

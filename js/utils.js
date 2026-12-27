@@ -49,6 +49,12 @@ export function getTeamColor(teamColour) {
   return /^[0-9a-f]{6}$/i.test(teamColour) ? `#${teamColour}` : '#666666';
 }
 
+/** Black or white text, whichever is easier to read on a team colour. */
+export function textOn(hex) {
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) || 0);
+  return (r * 299 + g * 587 + b * 114) / 1000 > 125 ? '#101113' : '#ffffff';
+}
+
 /**
  * Get tyre compound CSS color
  */

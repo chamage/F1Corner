@@ -1583,6 +1583,7 @@ export function computeStandingsFromSeason(seasonData, roundOrExcludeLast = fals
       }
       const stats = driverStats.get(acronym);
       stats.hasParticipation = true;
+      if (!(position > 0)) continue; // took part but was given no position
       if (isSprintQ) {
         stats.sprintQualiResults.push(position);
         if (position <= 10) {

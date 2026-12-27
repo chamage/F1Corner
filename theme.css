@@ -36,6 +36,10 @@ body {
   background: var(--page);
 }
 body::before, .hero::before, .hero::after { display: none; }
+/* The page behind an open pop-up stays put. The root is what scrolls, so the
+   lock has to be here; the gutter keeps the page from jumping sideways. */
+html:has(.driver-modal-overlay.open, .season-modal-overlay.open) { overflow: hidden; scrollbar-gutter: stable; }
+.driver-modal, .season-modal { overscroll-behavior: contain; }
 .hero { background: none; }
 
 h1, h2, h3, .section-title, .race-detail-title, .home-title {
@@ -297,8 +301,8 @@ h1, h2, h3, .section-title, .race-detail-title, .home-title {
 .session-pill-btn { min-height: 38px; background: var(--raised) !important; border: 0 !important; box-shadow: none !important; border-radius: 6px !important; color: var(--text-secondary) !important; }
 .session-pill-btn.active { background: var(--f1-red) !important; color: #fff !important; }
 .race-weather-bar { background: none; border: 0; box-shadow: none; padding: 0; }
-.rd-kpi-tile, .dm-stat-tile { background: var(--raised) !important; border: 0 !important; }
-.rd-kpi-tile:hover, .dm-stat-tile:hover { transform: none; }
+.rd-kpi-tile { background: var(--raised) !important; border: 0 !important; }
+.rd-kpi-tile:hover { transform: none; }
 .rd-kpi-val, .rd-kpi-val.mono { font-size: 1.3rem; }
 
 /* ── Compare ── */
@@ -533,7 +537,7 @@ tr.champion-row { border-left: 0 !important; outline-offset: -2px; }
 .cmd-inline-cta, #race-detail-schedule-btn, #race-detail-standings-btn, #race-detail-clear-cache-btn { gap: 8px !important; }
 
 /* Icons that came with coloured decoration: keep the shape, drop the colour */
-.rd-kpi-label i, .dm-tab i, .footer-action-btn i, .cal-filter-btn i, .pm-form-title i { color: inherit !important; opacity: 0.8; }
+.rd-kpi-label i, .dm-tab i, .footer-action-btn i, .cal-filter-btn i { color: inherit !important; opacity: 0.8; }
 
 @media (min-width: 900px) and (max-width: 1040px) { .nav-links a .ic { display: none; } }
 @media (max-width: 420px) { #standings .standings-toggle .ic, #standings .standings-view-toggle .ic { display: none; } }
@@ -611,25 +615,7 @@ tr.champion-row { border-left: 0 !important; outline-offset: -2px; }
   .tl-now span:last-child { grid-column: 1 / -1; }
   .tl-now span:nth-child(2) { text-align: right; }
 }
-
-/* ── Season highlights in the driver and team pop-ups ── */
-.dm-highlights {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
-  gap: 8px;
-}
-.dm-highlight { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border-radius: 6px; background: var(--raised); }
-.dm-highlight .ic { font-size: 1.15rem; margin-top: 1px; color: var(--hl, var(--text-secondary)); }
-.dm-highlight-title { font-family: 'Archivo', sans-serif; font-weight: 700; font-size: 0.88rem; line-height: 1.35; color: var(--text-primary); }
-.dm-highlight-desc { margin-top: 2px; font-size: 0.8rem; line-height: 1.45; color: var(--text-secondary); }
-.dm-champ-banner { margin-bottom: var(--space-md); padding: 14px 16px; border-radius: 6px; background: var(--raised); text-align: center; }
-.dm-champ-title { display: flex; align-items: center; justify-content: center; gap: 8px; font-family: 'Archivo', sans-serif; font-weight: 800; font-size: 1.05rem; color: #ffd700; }
-.dm-champ-desc { margin-top: 4px; font-size: 0.8rem; line-height: 1.45; color: var(--text-secondary); }
 .pm-fl-icon { color: #c084fc; }
-.driver-modal .outlook-rival-label .ic { color: var(--text-muted); }
 .fav-pick-team-icon .ic { font-size: 1.15rem; }
 .best-dot { display: inline-block; width: 0.6em; height: 0.6em; margin-left: 2px; border-radius: 50%; background: #c084fc; }
 .best-dot.own { background: #2ecc71; }

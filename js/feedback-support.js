@@ -448,10 +448,28 @@ export function showChangelogModal() {
       <div style="flex: 1; overflow-y: auto; padding-right: 8px;" class="custom-scrollbar">
         <div class="changelog-timeline">
 
+          <!-- v4.3.0 -->
+          <div class="changelog-card">
+            <div class="changelog-header">
+              <div class="changelog-version">v4.3.0 <span class="new-badge">Current</span></div>
+              <div class="changelog-date">December 27, 2026</div>
+            </div>
+            <ul class="changelog-list">
+              <li class="changelog-item">
+                <span class="changelog-tag improved">Improved</span>
+                <span>Driver, team and race driver pop-ups have a new, simpler layout: one page without tabs, with the season or the race in one chart. Full results and more numbers open at the bottom.</span>
+              </li>
+              <li class="changelog-item">
+                <span class="changelog-tag improved">Improved</span>
+                <span>Session times are grouped by day, with a countdown to the next session.</span>
+              </li>
+            </ul>
+          </div>
+
           <!-- v4.2.0 -->
           <div class="changelog-card">
             <div class="changelog-header">
-              <div class="changelog-version">v4.2.0 <span class="new-badge">Current</span></div>
+              <div class="changelog-version">v4.2.0</div>
               <div class="changelog-date">December 27, 2026</div>
             </div>
             <ul class="changelog-list">

@@ -1,10 +1,11 @@
-const CACHE_NAME = 'pitcorner-shell-v160'; // v160: v4.2.0 new What if, clearer texts, season highlights
+const CACHE_NAME = 'pitcorner-shell-v161'; // v161: v4.3.0 simpler driver, team and race driver pop-ups
 const STATIC_ASSETS = [
   './',
   './index.html',
   './index.css',
   './theme.css',
   './whatif.css',
+  './profile.css',
   './manifest.json',
   './js/app.js',
   './js/sw-register.js',
@@ -21,6 +22,9 @@ const STATIC_ASSETS = [
   './js/h2h.js',
   './js/driver-profile.js',
   './js/highlights.js',
+  './js/profile-modal.js',
+  './js/race-driver.js',
+  './js/weekend-times.js',
   './js/team-profile.js',
   './js/feedback-support.js',
   './js/charts.js',
