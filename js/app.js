@@ -6,7 +6,7 @@ import { initDashboard } from './dashboard.js';
 import { initStandings, getStandingsData, drawStandingsSparklines } from './standings.js';
 import { initCalendar, setRaceSelectHandler, openLatestRaceIfNone } from './calendar.js';
 import { loadRaceDetail } from './race-detail.js';
-import { initH2H, completeComparison } from './h2h.js';
+import { initH2H } from './h2h.js';
 import { redrawVisibleCharts } from './charts.js';
 import { getCacheStats, clearCache, clearSingleSeasonAPICache, isApiLocked, getApiLockoutState } from './api.js';
 import { clearSeasonCache, isSeasonPreliminary, clearSingleSeasonCache } from './season-data.js';
@@ -437,7 +437,6 @@ function switchTab(tabId) {
   });
 
   if (tabId === 'calendar') openLatestRaceIfNone();
-  if (tabId === 'h2h') completeComparison();
 
   // Reset scroll position to top of the page
   window.scrollTo({ top: 0, behavior: 'instant' });

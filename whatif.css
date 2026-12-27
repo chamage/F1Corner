@@ -57,7 +57,7 @@
 .wi-chip:hover { background: var(--raised); }
 
 /* ── Rounds ── */
-.wi-strip { display: flex; gap: 3px; margin-bottom: 24px; padding: 3px; overflow-x: auto; scrollbar-width: thin; }
+.wi-strip { display: flex; gap: 3px; margin-bottom: 24px; padding: 3px; overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .wi-round {
   flex: 1 0 50px;
   min-width: 0;

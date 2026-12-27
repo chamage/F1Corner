@@ -316,14 +316,21 @@
     </section>
 
     <section class="section reveal" id="race-detail" style="display:none;">
-      <div class="race-detail-header-wrapper" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:16px; margin-bottom:var(--space-md);">
-        <div class="race-detail-header" id="race-detail-header" style="margin-bottom:0; flex:1;">
-          <div class="race-detail-title">Select a race above</div>
+      <div class="rh">
+        <div class="rh-title">
+          <div id="race-detail-header"><h3 class="race-detail-title">Select a race above</h3></div>
+          <p class="rh-weather" id="race-weather-bar"></p>
         </div>
-        <div class="race-weather-bar" id="race-weather-bar"></div>
-        <div class="race-session-selector-container" id="race-session-selector-container" style="display: none; flex: 1 0 100%; margin-top: 12px; margin-bottom: 4px; align-items: center; gap: 12px; flex-wrap: wrap;">
-          <span style="font-size: 0.74rem; color: var(--text-muted); font-weight: 800; margin-right: 4px;">Sessions:</span>
-          <div id="race-session-pills" style="display: flex; gap: 8px; flex-wrap: wrap;"></div>
+        <div class="rh-sessions">
+          <div id="race-session-pills" role="group" aria-label="Session"></div>
+          <details class="rh-more" id="race-more" hidden>
+            <summary aria-label="More for this race"><i class="ic ic-dots" aria-hidden="true"></i></summary>
+            <div>
+              <button type="button" data-act="times"><i class="ic ic-calendar" aria-hidden="true"></i>Session times</button>
+              <button type="button" data-act="standings"><i class="ic ic-podium" aria-hidden="true"></i>Standings after this race</button>
+              <button type="button" data-act="reload"><i class="ic ic-reload" aria-hidden="true"></i>Reload data</button>
+            </div>
+          </details>
         </div>
       </div>
 
@@ -355,37 +362,9 @@
       <h2 class="section-title">Compare drivers</h2>
 
       <div id="h2h-content">
-        <div class="h2h-selectors-cockpit">
-          <div class="h2h-driver-select" id="h2h-card-1">
-            <img class="h2h-headshot" id="h2h-headshot1" src="" alt="Driver 1" data-img-error="blank">
-            <select class="h2h-select" id="h2h-driver1">
-              <option>Loading...</option>
-            </select>
-          </div>
-
-          <div class="h2h-vs-wrap">
-            <div class="h2h-vs">VS</div>
-            <button type="button" class="h2h-swap-btn" id="h2h-swap-btn" title="Swap drivers" aria-label="Swap drivers">
-              <i class="ic ic-swap" aria-hidden="true"></i>
-            </button>
-          </div>
-
-          <div class="h2h-driver-select" id="h2h-card-2">
-            <img class="h2h-headshot" id="h2h-headshot2" src="" alt="Driver 2" data-img-error="blank">
-            <select class="h2h-select" id="h2h-driver2">
-              <option>Loading...</option>
-            </select>
-          </div>
-        </div>
-
-        <div style="text-align:center;margin-bottom:8px;font-size:0.74rem;color:var(--text-muted);font-weight:600;">Teammates</div>
-        <div class="teammates-grid" id="teammates-grid"></div>
-
-        <div class="h2h-comparison" id="h2h-comparison">
-          <div class="skeleton skeleton-row"></div>
-          <div class="skeleton skeleton-row"></div>
-          <div class="skeleton skeleton-row"></div>
-        </div>
+        <div class="skeleton skeleton-row"></div>
+        <div class="skeleton skeleton-row"></div>
+        <div class="skeleton skeleton-row"></div>
       </div>
     </section>
 

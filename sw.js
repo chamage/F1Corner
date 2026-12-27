@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pitcorner-shell-v166'; // v166: v4.3.0 3D track and title odds
+const CACHE_NAME = 'pitcorner-shell-v167'; // v167: v4.4.0 new race page and Compare
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -18,6 +18,14 @@ const STATIC_ASSETS = [
   './js/standings.js',
   './js/calendar.js',
   './js/race-detail.js',
+  './js/race-parts.js',
+  './js/race-results.js',
+  './js/race-grid.js',
+  './js/race-charts.js',
+  './js/race-strategy.js',
+  './js/race-overtakes.js',
+  './js/race-incidents.js',
+  './js/changelog.js',
   './js/telemetry.js',
   './js/track-view.js',
   './js/title-odds.js',
