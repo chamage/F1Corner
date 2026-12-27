@@ -1,5 +1,5 @@
 // =============================================
-// PITCORNER — Driver photos and team cars
+// PITCORNER — Driver photos, team cars and team logos
 // 2019 onwards: the official portrait of that season (and team, from 2024).
 // Everyone else: a photo from Wikimedia Commons, shown with its credit.
 // The lists are made by scripts/build-drivers.mjs.
@@ -15,6 +15,7 @@ const NO_PHOTO = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://ww
 let seasons = {};
 let commons = {};
 let cars = {};
+let logos = {};
 const loading = {};
 
 /** "Ryō Hirakawa" and "Ryo HIRAKAWA" are the same person */
@@ -32,7 +33,7 @@ function load(file) {
 /** Call before showing a season; photoOf() answers from what is loaded. */
 export async function loadPhotos() {
   if (typeof window === 'undefined') return; // the build script has no use for photos
-  [seasons, commons, cars] = await Promise.all([load('photos.json'), load('photos-old.json'), load('cars.json')]);
+  [seasons, commons, cars, logos] = await Promise.all(['photos.json', 'photos-old.json', 'cars.json', 'logos.json'].map(load));
 }
 
 function find(driver, year) {
@@ -74,6 +75,12 @@ export const isCutout = url => String(url || '').includes('/common/f1/');
 export function carOf(teamName, year, px) {
   const path = cars[year]?.[teamName];
   return path ? `${F1}e_trim/c_limit,w_${px * 2}/f_webp,q_auto/v1/${path}` : '';
+}
+
+/** The team's logo that season for a box of this many CSS pixels: { url, white }, or null before 2019. White ones need a dark background. */
+export function logoOf(teamName, year, px) {
+  const path = logos[year]?.[teamName];
+  return path ? { url: `${F1}c_limit,w_${px * 2}/f_webp,q_auto/v1/${path}`, white: path.includes('logowhite') } : null;
 }
 
 /** Who to thank for a Commons photo: { author, license, page }, or null */

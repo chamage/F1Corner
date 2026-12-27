@@ -4,7 +4,7 @@
 // =============================================
 
 import { getTeamColor, getPointsForPosition, getDriverFlagImg, $ } from './utils.js';
-import { carOf, photoAt } from './driver-photos.js';
+import { logoOf, photoAt } from './driver-photos.js';
 import { drawSparkline } from './charts.js';
 import { showDriverProfile } from './driver-profile.js';
 import { showTeamProfile } from './team-profile.js';
@@ -374,7 +374,7 @@ export function renderConstructorStandings(standings, container) {
     const isFavConstructor = isFavoriteTeam(t.team_name);
     const champClass = [isChampion ? 'champion-row' : '', isFavConstructor ? 'fav-pinned-row' : ''].filter(Boolean).join(' ');
 
-    const car = carOf(t.team_name, standings.year, 150);
+    const logo = logoOf(t.team_name, standings.year, 40);
     const driverCount = Math.max(t.drivers.length, 1);
     const driverBars = t.drivers.map((d, idx) => {
       const segPct = t.points > 0 ? (d.points / t.points) * 100 : (100 / driverCount);
@@ -392,6 +392,7 @@ export function renderConstructorStandings(standings, container) {
         <td>
           <div class="driver-cell">
             <div class="team-color-bar" style="background:${teamColor}"></div>
+            ${logo ? `<img class="team-row-logo${logo.white ? ' is-white' : ''}" style="--team:${teamColor}" src="${logo.url}" alt="" loading="lazy" data-img-error="hide">` : ''}
             <div class="driver-info">
               <div class="driver-name" style="display:flex;align-items:center;gap:8px;">
                 <span>${t.team_name}</span>
@@ -401,7 +402,6 @@ export function renderConstructorStandings(standings, container) {
                 ${isChampion ? `<span class="champion-badge constructor ${!standings.isFinished ? 'clinched' : ''}" title="${standings.isFinished ? 'World Constructor Champion' : 'Mathematically Secured Title'}"><i class="ic ic-trophy" aria-hidden="true"></i> <span class="badge-text">${standings.isFinished ? 'Champion' : 'Clinched'}</span></span>` : ''}
               </div>
             </div>
-            ${car ? `<img class="team-row-car" src="${car}" alt="" loading="lazy" data-img-error="hide">` : ''}
           </div>
         </td>
         <td class="points-cell">${pointsHTML(t)}</td>

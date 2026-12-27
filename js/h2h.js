@@ -3,7 +3,7 @@
 // Uses compiled season data (shared)
 // =============================================
 
-import { getOvertakes, getPits } from './api.js';
+import { getOvertakes, getHistoricalDetail, getHistoricalPits, getPits } from './api.js';
 import { getSeasonData, computeStandingsFromSeason } from './season-data.js';
 import { getTeamColor, isPast, getPointsForPosition, $, $$ } from './utils.js';
 import { photoAt } from './driver-photos.js';
@@ -496,7 +496,7 @@ async function runComparison() {
       try {
         const [overtakes, pits] = await Promise.all([
           getOvertakes({ session_key: race.session_key }).catch(() => []),
-          getPits({ session_key: race.session_key }).catch(() => []),
+          (getHistoricalDetail(race.session_key) ? getHistoricalPits(race.session_key) : getPits({ session_key: race.session_key })).catch(() => []),
         ]);
         return { race, overtakes, pits };
       } catch {
@@ -507,6 +507,8 @@ async function runComparison() {
     const recentResults = await Promise.all(recentDataPromises);
     if (runId !== comparisonId) return; // another pair was picked meanwhile
 
+    const hasPassData = recentResults.some(r => r.overtakes.length); // nobody counted them before 2023
+    const LONG_STOP = 60; // seconds; longer is a red flag or a repair
     for (const { race, overtakes, pits } of recentResults) {
       const rd1 = race.drivers ? race.drivers.find(d => d.name_acronym === dn1) : null;
       const rd2 = race.drivers ? race.drivers.find(d => d.name_acronym === dn2) : null;
@@ -517,14 +519,14 @@ async function runComparison() {
         overtakesMade1 += overtakes.filter(o => o.overtaking_driver_number === num1).length;
         for (const p of pits.filter(p => p.driver_number === num1)) {
           const lane = p.lane_duration ?? p.pit_duration;
-          if (lane) { pitTotal1 += Number(lane); pitCount1++; }
+          if (lane && lane < LONG_STOP) { pitTotal1 += Number(lane); pitCount1++; }
         }
       }
       if (num2) {
         overtakesMade2 += overtakes.filter(o => o.overtaking_driver_number === num2).length;
         for (const p of pits.filter(p => p.driver_number === num2)) {
           const lane = p.lane_duration ?? p.pit_duration;
-          if (lane) { pitTotal2 += Number(lane); pitCount2++; }
+          if (lane && lane < LONG_STOP) { pitTotal2 += Number(lane); pitCount2++; }
         }
       }
     }
@@ -539,7 +541,7 @@ async function runComparison() {
       { label: 'Podiums', v1: podiums1, v2: podiums2 },
       { label: 'Average finish', v1: avgFinish1, v2: avgFinish2, lowerBetter: true },
       { label: 'Best finish', v1: bestFinish1 < 99 ? `P${bestFinish1}` : '—', v2: bestFinish2 < 99 ? `P${bestFinish2}` : '—', lowerBetter: true, rawV1: bestFinish1, rawV2: bestFinish2 },
-      { label: `Overtakes (last ${recentRaces.length})`, v1: overtakesMade1, v2: overtakesMade2 },
+      { label: `Overtakes (last ${recentRaces.length})`, v1: hasPassData ? overtakesMade1 : '—', v2: hasPassData ? overtakesMade2 : '—' },
       { label: 'Average time in pit lane', v1: avgPit1, v2: avgPit2, lowerBetter: true, rawV1: pitCount1 > 0 ? pitTotal1 / pitCount1 : 999, rawV2: pitCount2 > 0 ? pitTotal2 / pitCount2 : 999 },
     ];
 

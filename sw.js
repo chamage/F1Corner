@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pitcorner-shell-v164'; // v164: v4.3.0 prepared older seasons
+const CACHE_NAME = 'pitcorner-shell-v165'; // v165: v4.3.0 pit stop counts and 2023 points
 const STATIC_ASSETS = [
   './',
   './index.html',

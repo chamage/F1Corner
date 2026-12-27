@@ -46,7 +46,31 @@ function upsertSeasonDriver(driversMap, d) {
 
 // In-memory cache
 let seasonCache = new Map(); // year -> compiled season data
-let raceCache = new Map();   // session_key -> compiled race data
+
+/**
+ * OpenF1 lists some points finishers with 0 points (2023: Verstappen in Jeddah, 2nd to 10th in Austin).
+ * When the winner got full points, a classified car in the points can't have 0, so take them from the table.
+ */
+function fillMissingPoints(race) {
+  const year = new Date(race?.date_end).getFullYear();
+  if (!(year >= 2023) || !Array.isArray(race.results) || !['Race', 'Sprint'].includes(race.session_name)) return race;
+  const isSprint = race.session_name === 'Sprint';
+  const tablePoints = r => getPointsForPosition(r.position, isSprint);
+  const winner = race.results.find(r => r.position === 1);
+  if (!(winner?.points >= tablePoints(winner))) return race;
+  for (const r of race.results) {
+    if (r.points !== 0 || r.status !== 'FINISHED' || r.unclassified || !tablePoints(r)) continue;
+    const hasFastestLap = !isSprint && year < 2025 && r.position <= 10 && r.driver_number === race.fastest_lap_driver;
+    r.points = tablePoints(r) + (hasFastestLap ? 1 : 0);
+  }
+  return race;
+}
+
+// Every race passes through here, whether from a prepared file, this browser's storage or the API
+class RaceCache extends Map {
+  set(key, race) { return super.set(key, fillMissingPoints(race)); }
+}
+let raceCache = new RaceCache();   // session_key -> compiled race data
 let seasonPromises = new Map(); // year -> Promise of compiled season data
 const runningBackgroundLoads = new Set();
 const refetchRequested = new Set(); // sessions the user cleared by hand: skip the prepared file for these

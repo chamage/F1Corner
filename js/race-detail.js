@@ -110,6 +110,28 @@ function isDriverOrTeamFavorite(d) {
 }
 
 /**
+ * Pit stops of a session. Before 2023 they come from another source, which has races from 2011 on.
+ * Some 2023 races have no stops listed; there, every new set of tyres after the first counts as one.
+ */
+async function loadPits(sessionKey, isRace) {
+  if (getHistoricalDetail(sessionKey)) return getHistoricalPits(sessionKey).catch(() => []);
+  const pits = await getPits({ session_key: sessionKey });
+  if (pits?.length || !isRace) return pits;
+  const stints = await getStints({ session_key: sessionKey }).catch(() => []);
+  return (stints || [])
+    .filter(s => s.stint_number > 1 && s.lap_start > 1)
+    .map(s => ({ session_key: s.session_key, driver_number: s.driver_number, lap_number: s.lap_start - 1, lane_duration: null }));
+}
+
+/** Everyone's laps. The lap back to the pits after the flag is sometimes listed as one more race lap: leave it out. */
+async function loadLaps(sessionKey, isRace) {
+  const laps = await getLaps({ session_key: sessionKey });
+  if (!isRace || !laps?.length || getHistoricalDetail(sessionKey)) return laps;
+  const lastLap = Math.max(...laps.filter(l => l.lap_duration > 0).map(l => l.lap_number || 0));
+  return lastLap > 0 ? laps.filter(l => l.lap_number <= lastLap) : laps;
+}
+
+/**
  * OpenF1 /overtakes records contain ISO timestamps (`date`) without `lap_number`.
  * Correlates each overtake timestamp against driver & session /laps start times
  * (including backward interpolation for Lap 1 where OpenF1 leaves `date_start: null`).
@@ -1159,8 +1181,8 @@ export async function loadRaceDetail(sessionKey, meetingInfo, { scroll = true } 
     // 2. Background Enrichment: fetch detailed lap, pit, starting grid, and overtake counts asynchronously
     const activeSessionKey = raceDataCache.sessionKey;
     Promise.all([
-      getLaps({ session_key: activeSessionKey }),
-      getPits({ session_key: activeSessionKey }),
+      loadLaps(activeSessionKey, isRaceSession(defaultSessionName)),
+      loadPits(activeSessionKey, isRaceSession(defaultSessionName)),
       isRaceSession(defaultSessionName) ? getOvertakes({ session_key: activeSessionKey }) : Promise.resolve([]),
       isRaceSession(defaultSessionName) ? getIntervals({ session_key: activeSessionKey }) : Promise.resolve([]),
       hasStartingGridTab(defaultSessionName) ? fetchStartingGridForCurrentSession() : Promise.resolve([]),
@@ -1365,16 +1387,21 @@ function renderRaceResults(container) {
   }
 
   const totalLaps = laps ? maxSessionLap : '…';
+  // An empty list means nobody recorded it, not that it didn't happen. Only a sprint can go without a stop.
+  const oldRace = getHistoricalDetail(raceDataCache.sessionKey);
+  const noPassData = overtakes?.length === 0;
+  const noPitData = pits?.length === 0 && (Boolean(oldRace) || raceDataCache.currentSessionType !== 'Sprint');
   const leaderChanges = overtakes ? overtakes.filter(o => o.position === 1).length : '…';
-  const overtakesCount = overtakes ? overtakes.length : '…';
+  const overtakesCount = noPassData ? '—' : overtakes ? overtakes.length : '…';
+  const overtakesSub = noPassData ? 'Not recorded' : `${leaderChanges} Lead Change${leaderChanges === 1 ? '' : 's'}`;
   const flDriverObj = fastestLapDriver ? driverMap.get(fastestLapDriver) : null;
-  const fastestLapTimeStr = fastestLap < Infinity ? formatLapTime(fastestLap) : '…';
+  const fastestLapTimeStr = fastestLap < Infinity ? formatLapTime(fastestLap) : laps ? '—' : '…';
   const flSubStr = flDriverObj ? `${flDriverObj.name_acronym}${fastestLapNum ? ` • L${fastestLapNum}` : ''}` : 'Session Best';
   const moverObj = biggestMoverDn ? driverMap.get(biggestMoverDn) : null;
   const moverVal = moverObj && biggestGain > 0 ? `${moverObj.name_acronym} +${biggestGain}` : '—';
   const moverSub = moverObj && biggestGain > 0 ? `P${biggestMoverStart} → P${biggestMoverEnd}` : 'Grid vs Flag';
-  const totalStops = pits ? pits.length : '…';
-  const avgStops = (pits && starters > 0) ? `${(pits.length / starters).toFixed(1)} avg/car` : 'Pit Lane';
+  const totalStops = noPitData ? '—' : pits ? pits.length : '…';
+  const avgStops = noPitData ? 'Not recorded' : (pits && starters > 0) ? `${(pits.length / starters).toFixed(1)} avg/car` : 'Pit Lane';
   const hasGrid = gridMap.size > 0;
 
   let html = `
@@ -1387,7 +1414,7 @@ function renderRaceResults(container) {
       <div class="rd-kpi-tile">
         <div class="rd-kpi-label"><i class="ic ic-overtake" aria-hidden="true"></i> Overtakes</div>
         <div class="rd-kpi-val">${overtakesCount}</div>
-        <div class="rd-kpi-sub">${leaderChanges} Lead Change${leaderChanges === 1 ? '' : 's'}</div>
+        <div class="rd-kpi-sub">${overtakesSub}</div>
       </div>
       <div class="rd-kpi-tile">
         <div class="rd-kpi-label"><i class="ic ic-stopwatch" aria-hidden="true"></i> Fastest Lap</div>
@@ -1454,7 +1481,7 @@ function renderRaceResults(container) {
     const driverLapCount = laps ? (computedLapCounts.get(driver_number) ?? 0) : '…';
     const driverPits = pits ? pits.filter(p => p.driver_number === driver_number) : null;
     const isSprintSession = raceDataCache.currentSessionType === 'Sprint';
-    const awardFastestLap = !isSprintSession && raceDataCache.meetingInfo.year < 2025;
+    const awardFastestLap = !isSprintSession && raceDataCache.meetingInfo.year >= 2019 && raceDataCache.meetingInfo.year < 2025;
     let pts = points !== undefined
       ? points
       : ((isDSQ || isDNS) ? 0 : getPointsForPosition(position, isSprintSession));
@@ -1483,6 +1510,8 @@ function renderRaceResults(container) {
       }
     }
 
+    const stops = driverPits?.length;
+    const stopsText = `<span style="color:var(--text-secondary);font-size:0.75rem;">${noPitData ? '—' : !driverPits ? '…' : `${stops} Stop${stops !== 1 ? 's' : ''}`}</span>`;
     let statusText = '—';
     if (isDNS) {
       statusText = '<span style="color:var(--text-muted);background:rgba(255,255,255,0.05);border:1px dashed var(--border-subtle);padding:2px 8px;border-radius:100px;font-size:0.74rem;font-weight:700;">DNS</span>';
@@ -1505,12 +1534,10 @@ function renderRaceResults(container) {
           if (!isNaN(gapVal)) {
             statusText = `<span style="color:var(--text-secondary);font-size:0.75rem;font-family:'Archivo', sans-serif;">+${gapVal.toFixed(3)}s</span>`;
           } else {
-            const stops = driverPits ? driverPits.length : 0;
-            statusText = `<span style="color:var(--text-secondary);font-size:0.75rem;">${stops} Stop${stops !== 1 ? 's' : ''}</span>`;
+            statusText = stopsText;
           }
         } else {
-          const stops = driverPits ? driverPits.length : 0;
-          statusText = `<span style="color:var(--text-secondary);font-size:0.75rem;">${stops} Stop${stops !== 1 ? 's' : ''}</span>`;
+          statusText = stopsText;
         }
       }
     }
@@ -1537,7 +1564,7 @@ function renderRaceResults(container) {
         <td style="color:var(--text-muted);font-size:0.8rem;">${d.team_name}${isFavT && !isFavD ? ' <i class="ic ic-starred fav-inline-star" style="opacity:0.7;font-size:0.74rem;" title="Pinned Favorite Team" role="img" aria-label="Pinned Favorite Team"></i>' : ''}</td>
         ${gridCellHtml}
         <td class="mono" style="font-size:0.8rem;">${driverLapCount}</td>
-        <td class="mono ${isFastest ? 'fastest-lap' : ''}" style="font-size:0.8rem;">${isDNS ? '—' : (bestLap ? formatLapTime(bestLap) : '…')} ${isFastest ? '<span class="best-dot" role="img" aria-label="Fastest lap" title="Fastest lap"></span>' : ''}</td>
+        <td class="mono ${isFastest ? 'fastest-lap' : ''}" style="font-size:0.8rem;">${isDNS ? '—' : (bestLap ? formatLapTime(bestLap) : laps ? '—' : '…')} ${isFastest ? '<span class="best-dot" role="img" aria-label="Fastest lap" title="Fastest lap"></span>' : ''}</td>
         <td class="points-cell" style="color:${pts > 0 ? 'var(--text-primary)' : 'var(--text-muted)'}">${pts || '—'}${awardFastestLap && isFastest && position <= 10 ? '<span style="color:#a855f7;font-size:0.74rem;margin-left:4px;" title="Includes +1 fastest lap bonus">+1</span>' : ''}</td>
         <td style="text-align:center;">${statusText}</td>
       </tr>
@@ -1876,7 +1903,7 @@ async function loadAndRenderStartingGrid(container) {
   try {
     const [startingGrid, laps] = await Promise.all([
       fetchStartingGridForCurrentSession(),
-      raceDataCache.laps ? Promise.resolve(raceDataCache.laps) : getLaps({ session_key: raceDataCache.sessionKey }).catch(() => [])
+      raceDataCache.laps ? Promise.resolve(raceDataCache.laps) : loadLaps(raceDataCache.sessionKey, isRaceSession(raceDataCache.currentSessionType)).catch(() => [])
     ]);
     if (!isStillOpen(view)) return;
     raceDataCache.startingGrid = startingGrid || [];
@@ -2491,7 +2518,7 @@ async function loadAndRenderGaps(container) {
     try {
       const [apiOrder, laps] = await Promise.all([
         isQuali ? getFinishingOrder(raceDataCache.sessionKey).catch(() => raceDataCache.order) : Promise.resolve(raceDataCache.order),
-        raceDataCache.laps ? Promise.resolve(raceDataCache.laps) : getLaps({ session_key: raceDataCache.sessionKey }).catch(() => [])
+        raceDataCache.laps ? Promise.resolve(raceDataCache.laps) : loadLaps(raceDataCache.sessionKey, isRaceSession(raceDataCache.currentSessionType)).catch(() => [])
       ]);
       raceDataCache.laps = laps;
       if (isQuali) {
@@ -3115,7 +3142,7 @@ async function loadAndRenderTelemetry(container) {
   const view = snapshotView();
   if (!raceDataCache.laps) {
     container.innerHTML = Array(4).fill('<div class="skeleton skeleton-row"></div>').join('');
-    const laps = await getLaps({ session_key: raceDataCache.sessionKey }).catch(() => []);
+    const laps = await loadLaps(raceDataCache.sessionKey, isRaceSession(raceDataCache.currentSessionType)).catch(() => []);
     if (!isStillOpen(view)) return;
     raceDataCache.laps = laps;
   }
@@ -3138,7 +3165,7 @@ async function loadAndRenderLapTimes(container) {
   }
   container.innerHTML = Array(4).fill('<div class="skeleton skeleton-row"></div>').join('');
   try {
-    const laps = old ? await loadHistoricalLaps(container, view) : await getLaps({ session_key: raceDataCache.sessionKey });
+    const laps = old ? await loadHistoricalLaps(container, view) : await loadLaps(raceDataCache.sessionKey, isRaceSession(raceDataCache.currentSessionType));
     if (!isStillOpen(view)) return;
     raceDataCache.laps = laps;
     renderLapTimes(container);
@@ -3156,7 +3183,7 @@ async function loadAndRenderPositions(container) {
   }
   container.innerHTML = Array(4).fill('<div class="skeleton skeleton-row"></div>').join('');
   try {
-    const laps = old ? await loadHistoricalLaps(container, view) : await getLaps({ session_key: raceDataCache.sessionKey });
+    const laps = old ? await loadHistoricalLaps(container, view) : await loadLaps(raceDataCache.sessionKey, isRaceSession(raceDataCache.currentSessionType));
     if (!isStillOpen(view)) return;
     raceDataCache.laps = laps;
     renderPositions(container);
@@ -3189,8 +3216,8 @@ async function loadAndRenderStrategy(container) {
   try {
     const [stints, pits, laps] = await Promise.all([
       getStints({ session_key: raceDataCache.sessionKey }),
-      getPits({ session_key: raceDataCache.sessionKey }),
-      raceDataCache.laps ? Promise.resolve(raceDataCache.laps) : getLaps({ session_key: raceDataCache.sessionKey })
+      loadPits(raceDataCache.sessionKey, isRaceSession(raceDataCache.currentSessionType)),
+      raceDataCache.laps ? Promise.resolve(raceDataCache.laps) : loadLaps(raceDataCache.sessionKey, isRaceSession(raceDataCache.currentSessionType))
     ]);
     if (!isStillOpen(view)) return;
     raceDataCache.stints = stints;
@@ -3213,7 +3240,7 @@ async function loadAndRenderOvertakes(container) {
   try {
     const [overtakes, laps] = await Promise.all([
       raceDataCache.overtakes ? Promise.resolve(raceDataCache.overtakes) : getOvertakes({ session_key: raceDataCache.sessionKey }),
-      raceDataCache.laps ? Promise.resolve(raceDataCache.laps) : getLaps({ session_key: raceDataCache.sessionKey })
+      raceDataCache.laps ? Promise.resolve(raceDataCache.laps) : loadLaps(raceDataCache.sessionKey, isRaceSession(raceDataCache.currentSessionType))
     ]);
     if (!isStillOpen(view)) return;
     raceDataCache.laps = laps;
@@ -5180,7 +5207,7 @@ export async function showRaceDriverDetail(driverNumber) {
     }
     const [stints, pits, laps, positions] = await Promise.all([
       load('stints', cache.stints, () => getStints(ask)),
-      load('pits', cache.fullPits || cache.pits, () => getPits(ask)),
+      load('pits', cache.fullPits || cache.pits, () => loadPits(sessionKey, isRace)),
       load('laps', cache.fullLaps || cache.laps, () => getLaps(ask)),
       isRace ? load('positions', null, () => getPositions(ask)) : []
     ]);
@@ -5295,8 +5322,8 @@ async function switchRaceDetailSession(sessionType) {
     
     // Background enrichment — fetch laps, pits, overtakes, intervals, and startingGrid
     const [laps, pits, overtakes, intervals, startingGrid] = await Promise.all([
-      getLaps({ session_key: session.session_key }),
-      getPits({ session_key: session.session_key }),
+      loadLaps(session.session_key, isRace),
+      loadPits(session.session_key, isRace),
       isRace ? getOvertakes({ session_key: session.session_key }) : Promise.resolve([]),
       isRace ? getIntervals({ session_key: session.session_key }) : Promise.resolve([]),
       hasStartingGridTab(sessionType) ? fetchStartingGridForCurrentSession() : Promise.resolve([]),

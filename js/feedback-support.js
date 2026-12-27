@@ -469,7 +469,7 @@ export function showChangelogModal() {
               </li>
               <li class="changelog-item">
                 <span class="changelog-tag new">New</span>
-                <span>Team cars from 2019 on, in the team pop-ups and the Teams standings.</span>
+                <span>Team cars in the team pop-ups and team logos in the Teams standings, from 2019 on.</span>
               </li>
               <li class="changelog-item">
                 <span class="changelog-tag improved">Improved</span>
@@ -478,6 +478,14 @@ export function showChangelogModal() {
               <li class="changelog-item">
                 <span class="changelog-tag fixed">Fixed</span>
                 <span>Stand-in drivers, such as Câmara and Hirakawa in 2026, now have their nationality and flag.</span>
+              </li>
+              <li class="changelog-item">
+                <span class="changelog-tag fixed">Fixed</span>
+                <span>2023 standings now include the points that were missing from Jeddah (Verstappen) and Austin (2nd to 10th).</span>
+              </li>
+              <li class="changelog-item">
+                <span class="changelog-tag fixed">Fixed</span>
+                <span>Race results from 2011 to 2022 show the real number of pit stops. Where stops or overtakes were never recorded, you see a dash instead of 0.</span>
               </li>
             </ul>
           </div>
