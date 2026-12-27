@@ -5,8 +5,9 @@
 // Uses cached data only — zero extra API calls
 // =============================================
 
-import { getTeamColor, getPointsForPosition, getDriverFlagImg, DRIVER_NATIONALITY, formatRoundRanges } from './utils.js';
+import { getTeamColor, getPointsForPosition, getDriverFlagImg, DRIVER_NATIONALITY } from './utils.js';
 import { drawSparkline } from './charts.js';
+import { getDriverHighlights, renderHighlights } from './highlights.js';
 import { isFavoriteDriver, toggleFavoriteDriver } from './favorites.js';
 import { showTeamProfile } from './team-profile.js';
 
@@ -90,11 +91,11 @@ export function showDriverProfile(driver, standings, raceSessions) {
   let championBannerHtml = '';
   if (clinchInfo) {
     championBannerHtml = `
-      <div class="dm-champ-banner" style="background:linear-gradient(135deg, rgba(255, 215, 0, 0.14), rgba(255, 215, 0, 0.03)); border: 1px solid rgba(255, 215, 0, 0.38); border-radius: var(--radius-md); padding: var(--space-md); text-align: center; margin-bottom: var(--space-md); box-shadow: 0 0 18px rgba(255, 215, 0, 0.14);">
-        <div style="font-family:'Archivo',sans-serif; font-weight:800; font-size:1.05rem; color:#ffd700; display:flex; align-items:center; justify-content:center; gap:8px;">
-          <i class="fa-solid fa-crown"></i> ${standings.year} WORLD CHAMPION
+      <div class="dm-champ-banner">
+        <div class="dm-champ-title">
+          <i class="ic ic-crown" aria-hidden="true"></i> ${standings.year} World champion
         </div>
-        <div style="font-size:0.76rem; color:var(--text-secondary); margin-top:4px; line-height:1.4;">
+        <div class="dm-champ-desc">
           ${clinchInfo.official
             ? `Won the title on the official points count of ${driver.points}.`
             : `Clinched the Drivers' World Championship at the <strong style="color:var(--text-primary);">${clinchInfo.circuit_short_name} Grand Prix</strong> (Round ${clinchInfo.round}).`}
@@ -313,7 +314,7 @@ export function showDriverProfile(driver, standings, raceSessions) {
     }).join('');
     recentFormHtml = `
       <div class="pm-form-strip">
-        <span class="pm-form-title"><i class="fa-solid fa-bolt"></i> Recent Form</span>
+        <span class="pm-form-title"><i class="ic ic-history" aria-hidden="true"></i> Recent Form</span>
         <div class="pm-form-pills">${pills}</div>
       </div>
     `;
@@ -335,8 +336,8 @@ export function showDriverProfile(driver, standings, raceSessions) {
     distributionHtml = `
       <div class="pm-card-box">
         <div class="pm-card-box-hdr">
-          <span><i class="fa-solid fa-chart-pie" style="color:${teamColor};margin-right:6px;"></i>GP Finish Distribution (${totalStarts} Starts)</span>
-          <span class="pm-subtle-tag">${completionRate}% Classified</span>
+          <span><i class="ic ic-analysis" style="margin-right:6px;" aria-hidden="true"></i>Where they finished (${totalStarts} races)</span>
+          <span class="pm-subtle-tag">${completionRate}% finished</span>
         </div>
         <div class="pm-stacked-bar">
           ${segs.filter(s => s.count > 0).map(s => `
@@ -355,7 +356,7 @@ export function showDriverProfile(driver, standings, raceSessions) {
         <div class="pm-micro-kpis">
           <div class="pm-micro-kpi">
             <span class="pm-micro-lbl">Points Streak</span>
-            <strong class="pm-micro-val">${maxPtsStreak} GP${maxPtsStreak !== 1 ? 's' : ''}${curPtsStreak > 0 && curPtsStreak === maxPtsStreak ? ' 🔥' : ''}</strong>
+            <strong class="pm-micro-val">${maxPtsStreak} GP${maxPtsStreak !== 1 ? 's' : ''}${curPtsStreak > 0 && curPtsStreak === maxPtsStreak ? ', current' : ''}</strong>
           </div>
           <div class="pm-micro-kpi">
             <span class="pm-micro-lbl">Podium Streak</span>
@@ -465,19 +466,19 @@ export function showDriverProfile(driver, standings, raceSessions) {
 
   let teammateHtml = '';
   if (teammateStints.length === 0) {
-    teammateHtml = `<div class="pm-empty-note">No shared teammate sessions recorded yet this season.</div>`;
+    teammateHtml = `<div class="pm-empty-note">No races with a teammate yet this season.</div>`;
   } else {
     const completedSeasonGPs = sessions.filter(r => r.session_name === 'Race').length;
     teammateHtml = teammateStints.map(stint => {
       const isPartialStint = teammateStints.length > 1 || stint.sharedGPs < completedSeasonGPs || hasMultipleTeams;
       const rows = [
-        { label: 'Race H2H', v1: stint.gpWins1, v2: stint.gpWins2 },
+        { label: 'Races finished ahead', v1: stint.gpWins1, v2: stint.gpWins2 },
       ];
       if (stint.sharedSprints > 0) {
-        rows.push({ label: 'Sprint H2H', v1: stint.sprWins1, v2: stint.sprWins2 });
+        rows.push({ label: 'Sprints finished ahead', v1: stint.sprWins1, v2: stint.sprWins2 });
       }
       rows.push(
-        { label: isPartialStint ? 'Shared Pts' : 'Points', v1: stint.pts1, v2: stint.pts2 },
+        { label: isPartialStint ? 'Points as teammates' : 'Points', v1: stint.pts1, v2: stint.pts2 },
         { label: 'GP Wins', v1: stint.raceWins1, v2: stint.raceWins2 },
         { label: 'Podiums', v1: stint.podiums1, v2: stint.podiums2 },
         { label: 'Avg Finish', v1: stint.avg1, v2: stint.avg2, lowerBetter: true },
@@ -508,7 +509,7 @@ export function showDriverProfile(driver, standings, raceSessions) {
             </div>
             <button type="button" class="dm-duel-driver pm-clickable-driver" data-open-driver="${stint.teammate.name_acronym}" title="Open ${stint.teammate.name_acronym} profile">
               <img src="${stint.teammate.headshot_url || ''}" alt="${stint.teammate.name_acronym}" class="dm-duel-img" style="border-color:#94a3b8;" data-img-error="hide">
-              <div class="dm-duel-name" style="color:var(--text-primary);display:inline-flex;align-items:center;gap:4px;">${stint.teammate.name_acronym} <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:0.74rem;opacity:0.65;"></i></div>
+              <div class="dm-duel-name" style="color:var(--text-primary);display:inline-flex;align-items:center;gap:4px;">${stint.teammate.name_acronym} <i class="ic ic-open" style="font-size:0.8rem;opacity:0.65;" aria-hidden="true"></i></div>
               <span style="font-size:0.74rem;color:var(--text-muted);">Best: ${stint.best2}</span>
             </button>
           </div>
@@ -550,122 +551,22 @@ export function showDriverProfile(driver, standings, raceSessions) {
     }).join('');
   }
 
-  // ── Milestones & Achievements ──
-  const milestones = [];
-  const leadRounds = standings.driverLeadRounds && (standings.driverLeadRounds[driver.name_acronym] || standings.driverLeadRounds[driver.driver_number]);
-  if (leadRounds && leadRounds.length > 0) {
-    const roundList = formatRoundRanges(leadRounds);
-    milestones.push({
-      icon: '<i class="fa-solid fa-crown" style="color: #ffd700;"></i>',
-      title: 'Championship Leader',
-      desc: `Led the Drivers' World Championship standings for ${leadRounds.length} round${leadRounds.length > 1 ? 's' : ''} (${roundList.toLowerCase()}) this season.`
-    });
-  }
-  if (driver.wins > 0) {
-    milestones.push({
-      icon: '<i class="fa-solid fa-trophy" style="color: #ffd700;"></i>',
-      title: 'Winners Circle',
-      desc: `Secured ${driver.wins} Grand Prix ${driver.wins === 1 ? 'victory' : 'victories'} this season.`
-    });
-  }
-  if (polesCount > 0) {
-    milestones.push({
-      icon: '<i class="fa-solid fa-stopwatch" style="color: #a855f7;"></i>',
-      title: polesCount >= 3 ? 'Qualifying Maestro' : 'Pole Sitter',
-      desc: `Claimed ${polesCount} Grand Prix Pole Position${polesCount > 1 ? 's' : ''}${frontRowCount > polesCount ? ` and ${frontRowCount} front-row starts` : ''}.`
-    });
-  }
-  if (fastestLapsCount > 0) {
-    milestones.push({
-      icon: '<i class="fa-solid fa-bolt" style="color: #ffd000;"></i>',
-      title: 'Speed Demon',
-      desc: `Set the official fastest lap in ${fastestLapsCount} Grand Prix race${fastestLapsCount > 1 ? 's' : ''}.`
-    });
-  }
-  if (teammate && driverWins > tmWins) {
-    milestones.push({
-      icon: '<i class="fa-solid fa-chess-knight" style="color: var(--f1-red);"></i>',
-      title: 'Teammate Dominator',
-      desc: `Outperformed primary teammate in Grand Prix H2H (${driverWins}–${tmWins}).`
-    });
-  }
-  if (driver.sprintWins > 0) {
-    milestones.push({
-      icon: '<i class="fa-solid fa-gauge-high" style="color: var(--f1-red);"></i>',
-      title: 'Sprint Master',
-      desc: `Claimed P1 in ${driver.sprintWins} Sprint race${driver.sprintWins > 1 ? 's' : ''} this season.`
-    });
-  }
-  if (driver.sprintPodiums >= 3) {
-    milestones.push({
-      icon: '<i class="fa-solid fa-angles-up" style="color: #ffd700;"></i>',
-      title: 'Sprint Podium Regular',
-      desc: `Finished on the Sprint podium ${driver.sprintPodiums} times this season.`
-    });
-  } else if (driver.sprintPodiums > 0) {
-    milestones.push({
-      icon: '<i class="fa-solid fa-award" style="color: #c0c0c0;"></i>',
-      title: 'Sprint Podium Finisher',
-      desc: `Finished in the top 3 of a Sprint race ${driver.sprintPodiums} time${driver.sprintPodiums > 1 ? 's' : ''}.`
-    });
-  }
-  if (hasSprints && teammate && sprintDriverWins > sprintTmWins) {
-    milestones.push({
-      icon: '<i class="fa-solid fa-crown" style="color: var(--f1-red);"></i>',
-      title: 'Sprint Dominator',
-      desc: `Outperformed teammate in Sprint H2H (${sprintDriverWins}–${sprintTmWins}).`
-    });
-  }
-  if (pointsRate >= 85) {
-    milestones.push({
-      icon: '<i class="fa-solid fa-chart-line" style="color: #39b54a;"></i>',
-      title: 'Points Machine',
-      desc: `High-density scorer, finishing in the points in ${pointsRate}% of GP starts${maxPtsStreak >= 5 ? ` (${maxPtsStreak}-race streak)` : ''}.`
-    });
-  } else if (pointsRate >= 50) {
-    milestones.push({
-      icon: '<i class="fa-solid fa-bullseye" style="color: #ffd000;"></i>',
-      title: 'Regular Scorer',
-      desc: `Consistently in the mix, scoring points in ${pointsRate}% of Grand Prix starts.`
-    });
-  }
-  if (driver.podiums >= 3) {
-    milestones.push({
-      icon: '<i class="fa-solid fa-award" style="color: #ffd700;"></i>',
-      title: 'Podium Regular',
-      desc: `Stood on the Grand Prix podium ${driver.podiums} times this season.`
-    });
-  } else if (driver.podiums > 0) {
-    milestones.push({
-      icon: '<i class="fa-solid fa-medal" style="color: #c0c0c0;"></i>',
-      title: 'Podium Finisher',
-      desc: `Claimed a GP top-3 podium finish ${driver.podiums} time${driver.podiums > 1 ? 's' : ''}.`
-    });
-  }
-  const completedRacesCount = sessions.filter(r => r.session_name === 'Race').length;
-  const dnfCount = driver.dnfs || 0;
-  if (completedRacesCount > 0 && dnfCount === 0 && rr.length === completedRacesCount) {
-    milestones.push({
-      icon: '<i class="fa-solid fa-flag-checkered" style="color: #39b54a;"></i>',
-      title: 'Iron Man',
-      desc: `Classified in 100% of all GP races this season (${rr.length}/${completedRacesCount}) with zero retirements.`
-    });
-  }
-
-  const milestonesHtml = milestones.length > 0 ? `
-    <div class="dm-section-title" style="margin-top:var(--space-lg);">Season Achievements (${milestones.length})</div>
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;">
-      ${milestones.map(m => `
-        <div class="dm-milestone-card">
-          <div class="dm-milestone-icon">${m.icon}</div>
-          <div style="flex:1;min-width:0;">
-            <div class="dm-milestone-title">${m.title}</div>
-            <div class="dm-milestone-desc">${m.desc}</div>
-          </div>
-        </div>
-      `).join('')}
-    </div>
-  ` : '';
+  // ── Season highlights ──
+  const highlightsHtml = renderHighlights(getDriverHighlights({
+    driver,
+    drivers: driversList,
+    year: standings.year,
+    races: visibleRaceResults,
+    sprints: visibleSprintResults,
+    placeOf: r => sessionMap.get(r.session_key)?.circuit_short_name || 'one race',
+    leadRounds: standings.driverLeadRounds && (standings.driverLeadRounds[driver.name_acronym] || standings.driverLeadRounds[driver.driver_number]),
+    fastestLapKeys: fastestLapSessionKeys,
+    seasonRaceCount: sessions.filter(r => r.session_name === 'Race').length,
+    teamShare: hasMultipleTeams ? null : teamPtsSharePct,
+    teammates: teammateStints.length,
+    raceDuel: [driverWins, tmWins],
+    sprintDuel: [sprintDriverWins, sprintTmWins]
+  }), teamColor);
 
   // ── Helper to build Skyline Bar Charts ──
   const buildResultsSkyline = (resultsArr, isSprintMode = false) => {
@@ -707,7 +608,7 @@ export function showDriverProfile(driver, standings, raceSessions) {
     }).join('');
 
     return `
-      <div class="dm-section-title">${isSprintMode ? 'Sprint Finishes Skyline' : 'Grand Prix Finishes Skyline'}</div>
+      <div class="dm-section-title">${isSprintMode ? 'Sprint finishes' : 'Grand Prix finishes'}</div>
       <div class="dm-races-chart">${bars}</div>
     `;
   };
@@ -735,7 +636,7 @@ export function showDriverProfile(driver, standings, raceSessions) {
       `;
     }).join('');
     qualiBarHtml = `
-      <div class="dm-section-title">Qualifying Grid Positions (${totalQuali} Sessions)</div>
+      <div class="dm-section-title">Qualifying positions (${totalQuali} sessions)</div>
       <div class="dm-races-chart">${qBars}</div>
     `;
   }
@@ -753,7 +654,7 @@ export function showDriverProfile(driver, standings, raceSessions) {
     qualiTierHtml = `
       <div class="pm-card-box" style="margin-top:var(--space-md);">
         <div class="pm-card-box-hdr">
-          <span><i class="fa-solid fa-layer-group" style="color:#a855f7;margin-right:6px;"></i>Qualifying Session Elimination Breakdown</span>
+          <span><i class="ic ic-grid" style="margin-right:6px;" aria-hidden="true"></i>How far they got in qualifying</span>
           <span class="pm-subtle-tag">Front Rows: ${frontRowCount}</span>
         </div>
         <div class="pm-stacked-bar">
@@ -776,7 +677,7 @@ export function showDriverProfile(driver, standings, raceSessions) {
 
   // Points Progression Sparkline
   const pointsChartHtml = rr.length > 1 ? `
-    <div class="dm-section-title">Cumulative Points Progression</div>
+    <div class="dm-section-title">Points over the season</div>
     <div class="dm-chart-wrap">
       <canvas class="dm-chart-canvas" id="dm-points-chart"></canvas>
     </div>
@@ -834,11 +735,11 @@ export function showDriverProfile(driver, standings, raceSessions) {
 
     let statusTagHtml = '';
     if (bestPos === 1 && worstPos === 1) {
-      statusTagHtml = `<span class="outlook-status-tag clinched"><i class="fa-solid fa-crown"></i> Title Clinched</span>`;
+      statusTagHtml = `<span class="outlook-status-tag clinched"><i class="ic ic-crown" aria-hidden="true"></i> Title Clinched</span>`;
     } else if (bestPos === worstPos) {
-      statusTagHtml = `<span class="outlook-status-tag locked"><i class="fa-solid fa-lock"></i> Locked at P${bestPos}</span>`;
+      statusTagHtml = `<span class="outlook-status-tag locked"><i class="ic ic-lock" aria-hidden="true"></i> Locked at P${bestPos}</span>`;
     } else if (bestPos === 1) {
-      statusTagHtml = `<span class="outlook-status-tag contender"><i class="fa-solid fa-trophy"></i> In Title Contention</span>`;
+      statusTagHtml = `<span class="outlook-status-tag contender"><i class="ic ic-trophy" aria-hidden="true"></i> In Title Contention</span>`;
     } else {
       statusTagHtml = `<span class="outlook-status-tag neutral">Ceiling: P${bestPos}</span>`;
     }
@@ -848,13 +749,13 @@ export function showDriverProfile(driver, standings, raceSessions) {
       const nextAhead = driversList[champPos - 2];
       if (nextAhead) {
         const gapAhead = roundPts(nextAhead.points - driver.points);
-        rivalItems.push(`<div class="outlook-rival-row"><span class="outlook-rival-label"><i class="fa-solid fa-arrow-up" style="color:#2ecc71;"></i> Next ahead:</span> <span class="outlook-rival-val"><strong>P${champPos - 1} ${nextAhead.name_acronym}</strong> (${gapAhead === 0 ? 'tied' : `+${gapAhead} pts`})</span></div>`);
+        rivalItems.push(`<div class="outlook-rival-row"><span class="outlook-rival-label"><i class="ic ic-up" aria-hidden="true"></i> Next ahead:</span> <span class="outlook-rival-val"><strong>P${champPos - 1} ${nextAhead.name_acronym}</strong> (${gapAhead === 0 ? 'tied' : `+${gapAhead} pts`})</span></div>`);
       }
       if (bestPos < champPos - 1) {
         const topTarget = driversList[bestPos - 1];
         if (topTarget) {
           const gapTop = roundPts(topTarget.points - driver.points);
-          rivalItems.push(`<div class="outlook-rival-row"><span class="outlook-rival-label"><i class="fa-solid fa-bullseye" style="color:#ffd700;"></i> Highest reach:</span> <span class="outlook-rival-val"><strong>P${bestPos} ${topTarget.name_acronym}</strong> (+${gapTop} pts)</span></div>`);
+          rivalItems.push(`<div class="outlook-rival-row"><span class="outlook-rival-label"><i class="ic ic-target" aria-hidden="true"></i> Highest reach:</span> <span class="outlook-rival-val"><strong>P${bestPos} ${topTarget.name_acronym}</strong> (+${gapTop} pts)</span></div>`);
         }
       }
     }
@@ -874,7 +775,7 @@ export function showDriverProfile(driver, standings, raceSessions) {
           .map(t => `<strong>P${t.pos} ${t.acronym}</strong> (${t.gap === 0 ? 'tied' : `−${t.gap} pts`})`)
           .join(', ');
         const more = threats.length > 3 ? ` +${threats.length - 3} more` : '';
-        rivalItems.push(`<div class="outlook-rival-row"><span class="outlook-rival-label"><i class="fa-solid fa-triangle-exclamation" style="color:#f87171;"></i> Chasers in range:</span> <span class="outlook-rival-val">${preview}${more}</span></div>`);
+        rivalItems.push(`<div class="outlook-rival-row"><span class="outlook-rival-label"><i class="ic ic-incident" aria-hidden="true"></i> Chasers in range:</span> <span class="outlook-rival-val">${preview}${more}</span></div>`);
       }
     }
 
@@ -885,7 +786,7 @@ export function showDriverProfile(driver, standings, raceSessions) {
       <div class="champ-outlook-card">
         <div class="champ-outlook-header">
           <div class="champ-outlook-title">
-            <i class="fa-solid fa-calculator" style="color:${rangeAccent};"></i>
+            <i class="ic ic-analysis" style="color:${rangeAccent};" aria-hidden="true"></i>
             <span>Possible Championship Finish</span>
           </div>
           ${statusTagHtml}
@@ -896,7 +797,7 @@ export function showDriverProfile(driver, standings, raceSessions) {
             <div class="champ-outlook-sub">
               ${bestPos === worstPos
                 ? 'Position mathematically locked'
-                : `${canGain > 0 ? `<span class="delta-up">↑ Gain up to ${canGain}</span>` : '<span class="delta-muted">No gain ahead</span>'} · ${canLose > 0 ? `<span class="delta-down">↓ Lose up to ${canLose}</span>` : '<span class="delta-muted">Safe from behind</span>'}`
+                : `${canGain > 0 ? `<span class="delta-up">↑ Gain up to ${canGain}</span>` : '<span class="delta-muted">Can’t move up</span>'} · ${canLose > 0 ? `<span class="delta-down">↓ Lose up to ${canLose}</span>` : '<span class="delta-muted">Can’t drop</span>'}`
               }
             </div>
           </div>
@@ -970,7 +871,7 @@ export function showDriverProfile(driver, standings, raceSessions) {
       const st = res.status || 'FINISHED';
       if (st !== 'FINISHED') return `<span class="pm-pos-pill pm-pos-dnf">${st}</span>`;
       const flIcon = (!isSpr && m.raceSession && fastestLapSessionKeys.has(m.raceSession.session_key))
-        ? ' <i class="fa-solid fa-bolt" style="color:#c084fc;font-size:0.74rem;" title="Fastest Lap"></i>'
+        ? ' <i class="ic ic-speed pm-fl-icon" role="img" aria-label="Fastest lap" title="Fastest lap"></i>'
         : '';
       const cls = res.position === 1 ? 'pm-pos-p1'
         : res.position === 2 ? 'pm-pos-p2'
@@ -1013,7 +914,7 @@ export function showDriverProfile(driver, standings, raceSessions) {
         </tbody>
       </table>
     </div>
-  ` : `<div class="pm-empty-note">No completed race entries recorded for this driver yet.</div>`;
+  ` : `<div class="pm-empty-note">No finished races for this driver yet.</div>`;
 
   // ── Header & Tabs Assembly ──
   const nat = DRIVER_NATIONALITY[driver.name_acronym] || { country: 'International' };
@@ -1034,18 +935,18 @@ export function showDriverProfile(driver, standings, raceSessions) {
         ? `<button type="button" class="pm-team-link-chip" data-open-team="${driver.team_name}" style="--chip-col:${teamColor};" title="Open ${driver.team_name} Constructor Profile">
             <span class="pm-team-dot" style="background:${teamColor};"></span>
             <span>${driver.team_name}</span>
-            <i class="fa-solid fa-chevron-right" style="font-size:0.74rem;opacity:0.7;"></i>
+            <i class="ic ic-next" style="font-size:0.8rem;opacity:0.7;" aria-hidden="true"></i>
           </button>`
         : `<span style="color:${teamColor};font-weight:700;font-size:0.8rem;">${driver.team_name}</span>`);
 
   // Tab navigation
   const tabSelectorHtml = `
     <div class="dm-tabs pm-segmented-tabs" role="tablist">
-      <button type="button" class="dm-tab active" data-tab="overview"><i class="fa-solid fa-gauge-high"></i> Overview</button>
-      <button type="button" class="dm-tab" data-tab="qualifying"><i class="fa-solid fa-stopwatch"></i> Qualifying</button>
-      ${hasSprints ? `<button type="button" class="dm-tab" data-tab="sprint"><i class="fa-solid fa-bolt"></i> Sprint</button>` : ''}
-      <button type="button" class="dm-tab" data-tab="duel"><i class="fa-solid fa-people-arrows"></i> H2H & Badges</button>
-      <button type="button" class="dm-tab" data-tab="racelog"><i class="fa-solid fa-table-list"></i> Race Log (${logRows.length})</button>
+      <button type="button" class="dm-tab active" data-tab="overview"><i class="ic ic-analysis" aria-hidden="true"></i> Overview</button>
+      <button type="button" class="dm-tab" data-tab="qualifying"><i class="ic ic-stopwatch" aria-hidden="true"></i> Qualifying</button>
+      ${hasSprints ? `<button type="button" class="dm-tab" data-tab="sprint"><i class="ic ic-sprint" aria-hidden="true"></i> Sprint</button>` : ''}
+      <button type="button" class="dm-tab" data-tab="duel"><i class="ic ic-compare" aria-hidden="true"></i> H2H & highlights</button>
+      <button type="button" class="dm-tab" data-tab="racelog"><i class="ic ic-list" aria-hidden="true"></i> Race Log (${logRows.length})</button>
     </div>
   `;
 
@@ -1143,7 +1044,7 @@ export function showDriverProfile(driver, standings, raceSessions) {
       </div>
 
       ${qualiTierHtml}
-      ${qualiBarHtml || '<div class="pm-empty-note">No qualifying telemetry compiled for this season yet.</div>'}
+      ${qualiBarHtml || '<div class="pm-empty-note">No qualifying results this season yet.</div>'}
     </div>
   `;
 
@@ -1191,7 +1092,7 @@ export function showDriverProfile(driver, standings, raceSessions) {
           </div>
         </div>
 
-        <div class="dm-section-title" style="margin-top:var(--space-md);">Sprint Qualifying (Shootout)</div>
+        <div class="dm-section-title" style="margin-top:var(--space-md);">Sprint qualifying</div>
         <div class="dm-stats-grid" style="margin-bottom:var(--space-md);">
           <div class="dm-stat-tile">
             <div class="dm-stat-value" style="color:#ffd700">${sprintPolesCount}</div>
@@ -1227,17 +1128,17 @@ export function showDriverProfile(driver, standings, raceSessions) {
     `;
   }
 
-  // Duel & Badges Tab
+  // Duel & Highlights Tab
   const duelContentHtml = `
     <div id="dm-content-duel" class="dm-tab-content">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:var(--space-md);">
-        <div class="dm-section-title" style="margin:0;">Intra-Team Teammate Comparison</div>
+        <div class="dm-section-title" style="margin:0;">Against their teammate</div>
         <button type="button" class="pm-action-chip" id="dm-jump-h2h">
-          <i class="fa-solid fa-people-arrows"></i> Open Full H2H Arena
+          <i class="ic ic-compare" aria-hidden="true"></i> Open Full H2H Arena
         </button>
       </div>
       ${teammateHtml}
-      ${milestonesHtml}
+      ${highlightsHtml}
     </div>
   `;
 
@@ -1245,7 +1146,7 @@ export function showDriverProfile(driver, standings, raceSessions) {
   const raceLogContentHtml = `
     <div id="dm-content-racelog" class="dm-tab-content">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:var(--space-sm);">
-        <div class="dm-section-title" style="margin:0;">${standings.year || ''} Season Weekend Log</div>
+        <div class="dm-section-title" style="margin:0;">${standings.year || ''} season, race by race</div>
         <span class="pm-subtle-tag">${visibleRaceResults.length} GP Starts${hasSprints ? ` · ${visibleSprintResults.length} Sprints` : ''}</span>
       </div>
       ${raceLogTabHtml}
@@ -1258,13 +1159,13 @@ export function showDriverProfile(driver, standings, raceSessions) {
     <div class="pm-topbar">
       <div class="pm-nav-group">
         <button type="button" class="pm-nav-btn" id="dm-prev-driver" ${!prevDriver ? 'disabled' : ''} title="${prevDriver ? `Previous: P${champPos - 1} ${prevDriver.name_acronym} (←)` : 'First in standings'}">
-          <i class="fa-solid fa-chevron-left"></i>
+          <i class="ic ic-prev" aria-hidden="true"></i>
           <span>${prevDriver ? `P${champPos - 1} ${prevDriver.name_acronym}` : 'Prev'}</span>
         </button>
         <span class="pm-nav-indicator">${standings.year || ''} · P${champPos}/${driversList.length || 1}</span>
         <button type="button" class="pm-nav-btn" id="dm-next-driver" ${!nextDriver ? 'disabled' : ''} title="${nextDriver ? `Next: P${champPos + 1} ${nextDriver.name_acronym} (→)` : 'Last in standings'}">
           <span>${nextDriver ? `P${champPos + 1} ${nextDriver.name_acronym}` : 'Next'}</span>
-          <i class="fa-solid fa-chevron-right"></i>
+          <i class="ic ic-next" aria-hidden="true"></i>
         </button>
       </div>
       <button class="driver-modal-close pm-inline-close" id="dm-close" aria-label="Close">✕</button>
@@ -1287,7 +1188,7 @@ export function showDriverProfile(driver, standings, raceSessions) {
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;">
           ${teamChipsHtml}
           <button type="button" class="modal-fav-pin-btn ${isPinnedFav ? 'active' : ''}" id="dm-fav-pin-btn">
-            <i class="fa-${isPinnedFav ? 'solid' : 'regular'} fa-star"></i>
+            <i class="ic ic-${isPinnedFav ? 'starred' : 'star'}" aria-hidden="true"></i>
             <span>${isPinnedFav ? 'Pinned' : 'Pin Driver'}</span>
           </button>
         </div>
@@ -1320,7 +1221,7 @@ export function showDriverProfile(driver, standings, raceSessions) {
     favPinBtn.addEventListener('click', () => {
       const nowPinned = toggleFavoriteDriver(driver.name_acronym);
       favPinBtn.classList.toggle('active', nowPinned);
-      favPinBtn.innerHTML = `<i class="fa-${nowPinned ? 'solid' : 'regular'} fa-star"></i><span>${nowPinned ? 'Pinned' : 'Pin Driver'}</span>`;
+      favPinBtn.innerHTML = `<i class="ic ic-${nowPinned ? 'starred' : 'star'}" aria-hidden="true"></i><span>${nowPinned ? 'Pinned' : 'Pin Driver'}</span>`;
     });
   }
 

@@ -34,11 +34,11 @@ function renderCommandFavorites(ctx) {
     strip.innerHTML = `
       <div class="cmd-fav-prompt">
         <div class="cmd-fav-prompt-left">
-          <span class="cmd-fav-prompt-icon"><i class="fa-regular fa-star"></i></span>
+          <span class="cmd-fav-prompt-icon"><i class="ic ic-star" aria-hidden="true"></i></span>
           <span>Follow a driver and team to see them highlighted everywhere.</span>
         </div>
         <button type="button" class="cmd-fav-manage-btn" id="cmd-open-fav-picker">
-          <i class="fa-regular fa-star"></i> Choose favorites
+          <i class="ic ic-star" aria-hidden="true"></i> Choose favorites
         </button>
       </div>
     `;
@@ -119,7 +119,7 @@ function renderCommandFavorites(ctx) {
         <div class="cmd-fav-card" data-fav-open-team="${t.team_name}" style="--fav-accent:${color}" title="Click to open ${t.team_name} profile">
           <div class="cmd-fav-card-glow" style="background:${color}"></div>
           <span class="cmd-fav-team-emblem" style="background:${color}20;border-color:${color}66;color:${color}">
-            <i class="fa-solid fa-shield-halved"></i>
+            <i class="ic ic-car" aria-hidden="true"></i>
           </span>
           <div class="cmd-fav-card-main">
             <div class="cmd-fav-tag">Your team</div>
@@ -155,7 +155,7 @@ function renderCommandFavorites(ctx) {
         ${cards.join('')}
       </div>
       <button type="button" class="cmd-fav-edit-icon-btn" id="cmd-edit-favorites-btn" title="Manage Pinned Driver &amp; Team" aria-label="Manage Pinned Favorites">
-        <i class="fa-solid fa-sliders"></i>
+        <i class="ic ic-rules" aria-hidden="true"></i>
       </button>
     </div>
   `;
@@ -210,10 +210,10 @@ function formatPointsDiff(leaderPts, pts) {
 function getPosDeltaBadge(change) {
   if (!change) return '';
   if (change > 0) {
-    return `<span class="cmd-pos-delta up" title="Up ${change} since previous round"><i class="fa-solid fa-caret-up"></i>${change}</span>`;
+    return `<span class="cmd-pos-delta up" title="Up ${change} since previous round"><i class="ic ic-rise" aria-hidden="true"></i>${change}</span>`;
   }
   const abs = Math.abs(change);
-  return `<span class="cmd-pos-delta down" title="Down ${abs} since previous round"><i class="fa-solid fa-caret-down"></i>${abs}</span>`;
+  return `<span class="cmd-pos-delta down" title="Down ${abs} since previous round"><i class="ic ic-fall" aria-hidden="true"></i>${abs}</span>`;
 }
 
 /** Black or white text, whichever is easier to read on a team colour. */
@@ -228,9 +228,9 @@ function towerRow({ attr, pos, color, name, sub, isFav, change, isChampion, gap,
     <button type="button" class="cmd-leader-row tower-row${isFav ? ' is-fav' : ''}" ${attr} title="Open ${name}">
       <span class="tower-pos" style="background:${color};color:${textOn(color)}">${pos}</span>
       <span class="tower-name"><strong>${name}</strong><small>${sub}</small></span>
-      ${isFav ? '<i class="fa-solid fa-star tower-star" title="Your favorite"></i>' : ''}
+      ${isFav ? '<i class="ic ic-starred tower-star" title="Your favorite" role="img" aria-label="Your favorite"></i>' : ''}
       ${getPosDeltaBadge(change)}
-      <span class="tower-gap">${isChampion ? '<i class="fa-solid fa-trophy"></i> Champion' : gap}</span>
+      <span class="tower-gap">${isChampion ? '<i class="ic ic-trophy" aria-hidden="true"></i> Champion' : gap}</span>
       <span class="tower-pts">${points}</span>
     </button>
   `;
@@ -246,7 +246,7 @@ function renderCommandStandings(standings, year) {
     if (topDrivers.length === 0) {
       wdcEl.innerHTML = `
         <div class="cmd-empty-state">
-          <i class="fa-solid fa-flag-checkered"></i>
+          <i class="ic ic-flag" aria-hidden="true"></i>
           <span>Standings open after Round 1</span>
         </div>
       `;
@@ -284,7 +284,7 @@ function renderCommandStandings(standings, year) {
       const pre1958 = Number(year) < 1958;
       wccEl.innerHTML = `
         <div class="cmd-empty-state">
-          <i class="fa-solid fa-shield-halved"></i>
+          <i class="ic ic-car" aria-hidden="true"></i>
           <span>${pre1958 ? "Constructors' title began in 1958" : 'Standings open after Round 1'}</span>
         </div>
       `;
@@ -430,7 +430,7 @@ function renderRaceCenter({
       : `<span class="cmd-status-tag upcoming">Next, round ${nextRound}</span>`;
 
     const sprintTag = hasSprint
-      ? `<span class="cmd-sprint-tag"><i class="fa-solid fa-bolt"></i> Sprint</span>`
+      ? `<span class="cmd-sprint-tag"><i class="ic ic-sprint" aria-hidden="true"></i> Sprint</span>`
       : '';
 
     html += `
@@ -463,7 +463,7 @@ function renderRaceCenter({
     html += `
       <div class="cmd-race-subcard cmd-sync-card" role="status">
         <div class="cmd-concluded-row">
-          <span class="cmd-status-tag upcoming"><i class="fa-solid fa-satellite-dish"></i> Loading season</span>
+          <span class="cmd-status-tag upcoming"><i class="ic ic-signal" aria-hidden="true"></i> Loading season</span>
           <span class="cmd-concluded-count">${standings.syncDone} of ${standings.syncTotal} sessions</span>
         </div>
         <div class="cmd-sync-bar"><span style="width:${pct}%"></span></div>
@@ -481,8 +481,8 @@ function renderRaceCenter({
         </div>
         ${champDriver ? `
           <div class="cmd-concluded-champs">
-            <span><i class="fa-solid fa-crown" style="color:#ffd700;"></i> <strong>${champDriver.full_name}</strong> (${champDriver.points} pts)</span>
-            ${champTeam ? `<span><i class="fa-solid fa-trophy" style="color:#ffd700;"></i> <strong>${champTeam.team_name}</strong></span>` : ''}
+            <span><i class="ic ic-crown" style="color:#ffd700;" aria-hidden="true"></i> <strong>${champDriver.full_name}</strong> (${champDriver.points} pts)</span>
+            ${champTeam ? `<span><i class="ic ic-trophy" style="color:#ffd700;" aria-hidden="true"></i> <strong>${champTeam.team_name}</strong></span>` : ''}
           </div>
         ` : ''}
       </div>
@@ -490,7 +490,7 @@ function renderRaceCenter({
   } else {
     html = `
       <div class="cmd-empty-state">
-        <i class="fa-solid fa-calendar-xmark"></i>
+        <i class="ic ic-calendar" aria-hidden="true"></i>
         <span>No race sessions scheduled yet for ${year}</span>
       </div>
     `;
@@ -727,7 +727,7 @@ export async function initDashboard(year, forceResetChart = false) {
     console.error('Dashboard init failed:', err);
     for (const id of ['cmd-wdc-list', 'cmd-wcc-list', 'latest-race-info']) {
       const el = document.getElementById(id);
-      if (el) el.innerHTML = `<div class="cmd-empty-state"><i class="fa-solid fa-triangle-exclamation"></i><span>Couldn't load ${year} data. Check your connection and reload.</span></div>`;
+      if (el) el.innerHTML = `<div class="cmd-empty-state"><i class="ic ic-incident" aria-hidden="true"></i><span>Couldn't load ${year} data. Check your connection and reload.</span></div>`;
     }
     document.getElementById('stat-races').textContent = '—';
     document.getElementById('stat-sprints').textContent = '—';
@@ -1184,11 +1184,11 @@ function drawChampionshipBattle(seasonData, presetCount, forceReset = false, pre
           timelineEl.innerHTML = `
             <button id="fb-timeline-toggle" style="background:none;border:none;width:100%;text-align:left;padding:0;font-family:'Archivo',sans-serif;font-size:0.8rem;font-weight:700;color:var(--text-secondary);margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;outline:none;transition:color var(--transition-fast);">
               <span style="display:flex;align-items:center;gap:6px;">
-                <i class="fa-solid fa-timeline" style="color:var(--f1-red);"></i> ${titleText}
+                <i class="ic ic-history" aria-hidden="true"></i> ${titleText}
               </span>
               <span style="display:flex;align-items:center;gap:6px;font-size:0.74rem;color:var(--text-muted);text-transform:none;">
                 <span id="fb-timeline-toggle-text">Show</span>
-                <i id="fb-timeline-toggle-icon" class="fa-solid fa-chevron-down" style="transition:transform var(--transition-base);"></i>
+                <i id="fb-timeline-toggle-icon" class="ic ic-chevdown" style="transition:transform var(--transition-base);" aria-hidden="true"></i>
               </span>
             </button>
             <div id="fb-timeline-content" style="display:none;gap:10px;overflow-x:auto;padding-bottom:10px;scrollbar-width:thin;" class="custom-scrollbar">

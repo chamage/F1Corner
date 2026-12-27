@@ -1,0 +1,202 @@
+/* ==========================================================================
+   What if? Loads after theme.css and uses its colours.
+   The strip of rounds is the centre of the page: every winner in team colour,
+   so you see at a glance which races your version turns around.
+   ========================================================================== */
+.whatif { --up: #6fd99a; --down: #ff9187; margin-top: 24px; }
+.whatif.is-loading > :not(.wi-verdict) { display: none; }
+.whatif button, .whatif select, .whatif input { font-family: inherit; }
+.whatif :focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; }
+.wi-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* ── Controls ── */
+.wi-btn, .wi-select, .wi-number, .wi-name, .wi-icon {
+  min-height: 40px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--raised);
+  color: var(--text-primary);
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+.wi-btn { padding: 0 14px; cursor: pointer; white-space: nowrap; }
+.wi-btn:hover:not(:disabled), .wi-icon:hover:not(:disabled) { background: var(--line); }
+.wi-btn:disabled, .wi-icon:disabled { opacity: 0.4; cursor: default; }
+.wi-btn.wi-primary { background: var(--f1-red); color: #fff; }
+.wi-btn.wi-primary:hover:not(:disabled) { background: #b80500; }
+.wi-icon { width: 40px; cursor: pointer; }
+.wi-select { padding: 0 8px; max-width: 100%; min-width: 0; cursor: pointer; }
+.wi-select option, .wi-select optgroup { background: var(--raised); color: var(--text-primary); }
+.wi-number { width: 76px; padding: 0 8px; text-align: right; }
+.wi-link { background: none; border: 0; padding: 6px 0; color: var(--text-secondary); font-size: 0.82rem; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.wi-link:hover { color: var(--text-primary); }
+.wi-seg { display: flex; background: var(--raised); border-radius: 6px; padding: 3px; }
+.wi-seg button { flex: 1 1 auto; min-height: 36px; padding: 0 12px; border: 0; border-radius: 4px; background: none; color: var(--text-secondary); font-size: 0.88rem; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.wi-seg button:hover { color: var(--text-primary); }
+.wi-seg button[aria-pressed="true"] { background: var(--text-primary); color: var(--page); }
+.wi-note { margin-top: 12px; color: var(--text-muted); font-size: 0.84rem; line-height: 1.5; max-width: 65ch; }
+.wi-empty { padding: 24px 0; color: var(--text-secondary); }
+
+/* ── Version bar ── */
+.wi-head { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px 24px; margin-bottom: 24px; }
+.wi-version, .wi-history { display: flex; flex-wrap: wrap; gap: 8px; }
+.wi-name { width: 200px; padding: 0 12px; font-weight: 700; }
+
+/* ── Outcome ── */
+.wi-verdict { border-left: 8px solid var(--team, var(--line)); padding-left: 20px; margin-bottom: 20px; }
+.wi-headline { font-size: clamp(1.5rem, 3.4vw, 2.3rem); font-weight: 500; font-stretch: 112%; line-height: 1.15; letter-spacing: -0.015em; text-wrap: balance; }
+.wi-headline strong { font-weight: 850; }
+.wi-detail { margin-top: 6px; color: var(--text-secondary); }
+.wi-facts { display: flex; flex-wrap: wrap; gap: 12px 40px; margin-top: 14px; }
+.wi-facts dt { color: var(--text-muted); font-size: 0.84rem; }
+.wi-facts dd { font-weight: 650; }
+.wi-facts small { display: block; color: var(--text-muted); font-size: 0.84rem; font-weight: 500; }
+.wi-ideas { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 20px; color: var(--text-secondary); font-size: 0.9rem; }
+.wi-ideas:empty { display: none; }
+.wi-chip { min-height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: 6px; background: none; color: var(--text-primary); font-size: 0.86rem; font-weight: 600; cursor: pointer; }
+.wi-chip:hover { background: var(--raised); }
+
+/* ── Rounds ── */
+.wi-strip { display: flex; gap: 3px; margin-bottom: 24px; padding: 3px; overflow-x: auto; scrollbar-width: thin; }
+.wi-round {
+  flex: 1 0 50px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 2px;
+  border: 0;
+  border-top: 5px solid var(--team);
+  border-radius: 4px;
+  background: var(--panel);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.wi-round:hover { background: var(--raised); }
+.wi-round[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--text-primary); }
+.wi-round-no { font-size: 0.75rem; color: var(--text-muted); }
+.wi-round-no i { margin-left: 4px; font-size: 0.6rem; color: var(--text-primary); }
+.wi-round-win { font-size: 0.95rem; font-weight: 700; }
+.wi-round-name { width: 100%; overflow: hidden; font-size: 0.68rem; text-align: center; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); }
+.wi-round.is-changed { background: var(--line); }
+.wi-round.is-changed .wi-round-win { color: var(--text-primary); font-weight: 850; }
+.wi-round.is-sim { border-top-style: dashed; }
+.wi-round.is-off { opacity: 0.55; }
+.wi-round.is-off .wi-round-name { text-decoration: line-through; }
+
+/* ── Two columns ── */
+.wi-work { display: grid; grid-template-columns: minmax(0, 430px) minmax(0, 1fr); gap: 24px; align-items: start; }
+.wi-box { min-width: 0; padding: 20px; border-radius: 8px; background: var(--panel); }
+.wi-tabs { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin-bottom: 20px; }
+#wi-panel-tabs .wi-seg { flex: 1; }
+.wi-seg b { display: inline-block; margin-left: 2px; font-weight: 800; }
+.wi-box h4 { margin: 0 0 10px; font-size: 1rem; font-weight: 700; }
+.wi-box * + h4 { margin-top: 28px; }
+
+/* Changes read as sentences with the variable parts as menus */
+.wi-changes { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.wi-change { padding: 12px; border-radius: 6px; background: var(--page); }
+.wi-change.is-off .wi-sentence, .wi-change.is-off .wi-range { opacity: 0.45; }
+.wi-sentence, .wi-range { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 0.92rem; }
+.wi-range { margin-top: 8px; color: var(--text-secondary); }
+.wi-range .wi-select { flex: 1 1 110px; }
+.wi-change-actions { display: flex; gap: 16px; margin-top: 6px; }
+.wi-add { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.wi-add button { display: flex; gap: 10px; align-items: flex-start; padding: 10px; border: 0; border-radius: 6px; background: var(--raised); color: var(--text-primary); text-align: left; cursor: pointer; }
+.wi-add button:hover { background: var(--line); }
+.wi-add i { width: 18px; margin-top: 3px; text-align: center; color: var(--text-secondary); }
+.wi-add strong, .wi-add small { display: block; }
+.wi-add strong { font-size: 0.9rem; font-weight: 700; }
+.wi-add small { margin-top: 1px; color: var(--text-muted); font-size: 0.78rem; line-height: 1.35; }
+.wi-field { display: grid; grid-template-columns: 130px minmax(0, 1fr); align-items: center; gap: 12px; margin-bottom: 8px; }
+.wi-field label { color: var(--text-secondary); font-size: 0.9rem; }
+.wi-field + .wi-btn { margin-top: 8px; }
+.wi-custom { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 4px 0 16px; }
+.wi-custom label { color: var(--text-muted); font-size: 0.8rem; }
+.wi-custom input { display: block; width: 100%; margin-top: 2px; }
+
+/* ── One race ── */
+.wi-race-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+.wi-race-head h4 { margin: 0; font-size: 1.1rem; text-align: center; }
+.wi-race-tools { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0; }
+.wi-check { display: flex; align-items: center; gap: 8px; min-height: 40px; font-size: 0.9rem; cursor: pointer; }
+.wi-check input { width: 18px; height: 18px; accent-color: var(--f1-red); }
+.wi-order { display: grid; gap: 3px; margin: 0 0 12px; padding: 0; list-style: none; }
+.wi-car {
+  display: grid;
+  grid-template-columns: 22px 24px minmax(0, 1fr) auto 104px 32px;
+  align-items: center;
+  gap: 8px;
+  height: 46px;
+  padding-right: 4px;
+  border-left: 6px solid var(--team);
+  border-radius: 4px;
+  background: var(--raised);
+  cursor: grab;
+  user-select: none;
+}
+.wi-grip { display: grid; place-items: center; align-self: stretch; color: var(--text-muted); touch-action: none; }
+.wi-pos { font-weight: 800; text-align: right; }
+.wi-who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.92rem; }
+.wi-first { white-space: pre; }
+.wi-pts { color: var(--text-secondary); font-size: 0.88rem; font-weight: 650; }
+.wi-status { min-height: 34px; padding: 0 4px; font-size: 0.8rem; background: var(--panel); }
+.wi-steps { display: grid; }
+.wi-steps button { height: 21px; border: 0; border-radius: 3px; background: none; color: var(--text-secondary); font-size: 0.7rem; cursor: pointer; }
+.wi-steps button:hover:not(:disabled) { background: var(--line); color: var(--text-primary); }
+.wi-steps button:disabled { opacity: 0.25; }
+.wi-car.is-out .wi-who, .wi-car.is-out .wi-pos { color: var(--text-muted); }
+.wi-order.is-dragging .wi-car { transition: transform 120ms ease; }
+.wi-order.is-dragging .wi-car.is-held { position: relative; z-index: 2; transition: none; background: var(--line); cursor: grabbing; }
+
+/* ── Results ── */
+.wi-table { width: 100%; border-collapse: collapse; }
+.wi-table th { padding: 6px 8px; color: var(--text-muted); font-size: 0.82rem; font-weight: 600; text-align: right; }
+.wi-table td { height: 46px; padding: 4px 8px; border-top: 1px solid var(--border-subtle); text-align: right; }
+.wi-table th:first-child, .wi-table td:first-child { width: 48px; text-align: center; }
+.wi-place { font-size: 1.02rem; font-weight: 800; box-shadow: inset 6px 0 0 var(--team); }
+.wi-table td.wi-move { width: 40px; padding: 4px 0; font-size: 0.82rem; text-align: left; }
+.wi-table .wi-cell-name, .wi-table th:nth-last-child(n + 4):not(:first-child):not(.wi-wide) { text-align: left; }
+.wi-cell-name strong { display: block; font-size: 0.95rem; font-weight: 700; line-height: 1.25; }
+.wi-cell-name small { color: var(--text-muted); font-size: 0.78rem; }
+.wi-table .wi-total { font-size: 1.02rem; font-weight: 750; }
+.wi-up { color: var(--up); }
+.wi-down { color: var(--down); }
+.wi-same { color: var(--text-muted); }
+.wi-view .heatmap-table tr { cursor: default !important; }
+
+#wi-chart-tools { display: flex; margin-bottom: 12px; }
+.wi-canvas-wrap { position: relative; height: 420px; }
+.wi-canvas-wrap canvas { display: block; width: 100%; height: 100%; touch-action: pan-y; }
+.wi-legend { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.wi-line { min-height: 34px; padding: 0 10px; border: 0; border-left: 5px solid var(--team); border-radius: 4px; background: var(--raised); color: var(--text-primary); font-size: 0.82rem; font-weight: 650; cursor: pointer; }
+.wi-line[aria-pressed="false"] { background: none; border-left-color: var(--line); color: var(--text-muted); }
+
+.wi-odds-intro { margin-bottom: 16px; color: var(--text-secondary); max-width: 62ch; }
+.wi-progress { width: 100%; height: 8px; accent-color: var(--text-primary); }
+.wi-odds { display: grid; gap: 3px; margin: 0; padding: 0; list-style: none; }
+.wi-odds li { display: grid; grid-template-columns: minmax(110px, 190px) minmax(0, 1fr) 52px; align-items: center; gap: 12px; min-height: 38px; }
+.wi-bar { height: 14px; background: linear-gradient(var(--team), var(--team)) left / calc(var(--share) * 100%) 100% no-repeat var(--raised); }
+.wi-odds b { text-align: right; font-weight: 750; }
+
+@media (max-width: 1020px) {
+  .wi-work { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 768px) {
+  .whatif .wi-name, .whatif .wi-number { font-size: 16px; }
+  .wi-box { padding: 16px 12px; }
+  .wi-name { flex: 1 1 100%; }
+  .wi-wide, .wi-first { display: none; }
+  .wi-verdict { padding-left: 14px; }
+  .wi-facts { gap: 10px 28px; }
+  .wi-round { flex-basis: 58px; }
+  .wi-tabs .wi-seg { flex: 1 1 100%; }
+  .wi-seg button { padding: 0 6px; font-size: 0.84rem; }
+  .wi-canvas-wrap { height: 320px; }
+  .wi-car { grid-template-columns: 26px 22px minmax(0, 1fr) auto 96px 32px; gap: 6px; }
+  .whatif .wi-status { font-size: 13px !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wi-order.is-dragging .wi-car { transition: none; }
+}

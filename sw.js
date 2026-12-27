@@ -1,9 +1,10 @@
-const CACHE_NAME = 'pitcorner-shell-v152'; // v152: v4.1.0 telemetry, older lap times
+const CACHE_NAME = 'pitcorner-shell-v160'; // v160: v4.2.0 new What if, clearer texts, season highlights
 const STATIC_ASSETS = [
   './',
   './index.html',
   './index.css',
   './theme.css',
+  './whatif.css',
   './manifest.json',
   './js/app.js',
   './js/sw-register.js',
@@ -19,11 +20,13 @@ const STATIC_ASSETS = [
   './js/telemetry.js',
   './js/h2h.js',
   './js/driver-profile.js',
+  './js/highlights.js',
   './js/team-profile.js',
   './js/feedback-support.js',
   './js/charts.js',
   './js/season-picker.js',
   './js/alt-history.js',
+  './js/whatif-engine.js',
   './logo.svg',
   './icon-192.png',
   './icon-512.png',

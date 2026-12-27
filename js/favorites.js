@@ -117,7 +117,7 @@ export function updateNavFavoritesBadge() {
   btn.classList.toggle('has-favorites', hasAny);
 
   if (icon) {
-    icon.className = hasAny ? 'fa-solid fa-star' : 'fa-regular fa-star';
+    icon.className = hasAny ? 'ic ic-starred' : 'ic ic-star';
   }
 
   if (label) {
@@ -183,22 +183,22 @@ function renderFavoritesModalBody() {
   const driverChipHtml = favState.driver
     ? `
       <div class="fav-active-chip" style="--fav-chip-color:${pinnedDriverObj ? getTeamColor(pinnedDriverObj.team_colour) : 'var(--f1-red)'}">
-        <i class="fa-solid fa-star" style="color:#ffd700;font-size:0.74rem;"></i>
+        <i class="ic ic-starred" style="color:#ffd700;" aria-hidden="true"></i>
         <span>Driver: <strong>${escapeAttr(pinnedDriverObj ? pinnedDriverObj.full_name : favState.driver)}</strong></span>
         <button type="button" class="fav-chip-clear" id="fav-clear-driver" title="Unpin favorite driver" aria-label="Unpin favorite driver">✕</button>
       </div>
     `
-    : `<div class="fav-active-chip empty"><i class="fa-regular fa-star"></i><span>No driver yet</span></div>`;
+    : `<div class="fav-active-chip empty"><i class="ic ic-star" aria-hidden="true"></i><span>No driver yet</span></div>`;
 
   const teamChipHtml = favState.team
     ? `
       <div class="fav-active-chip" style="--fav-chip-color:${pinnedTeamObj ? getTeamColor(pinnedTeamObj.team_colour) : 'var(--f1-red)'}">
-        <i class="fa-solid fa-star" style="color:#ffd700;font-size:0.74rem;"></i>
+        <i class="ic ic-starred" style="color:#ffd700;" aria-hidden="true"></i>
         <span>Team: <strong>${escapeAttr(favState.team)}</strong></span>
         <button type="button" class="fav-chip-clear" id="fav-clear-team" title="Unpin favorite team" aria-label="Unpin favorite team">✕</button>
       </div>
     `
-    : `<div class="fav-active-chip empty"><i class="fa-regular fa-star"></i><span>No team yet</span></div>`;
+    : `<div class="fav-active-chip empty"><i class="ic ic-star" aria-hidden="true"></i><span>No team yet</span></div>`;
 
   let listHtml = '';
   if (activeModalTab === 'drivers') {
@@ -235,7 +235,7 @@ function renderFavoritesModalBody() {
                 <div class="fav-pick-sub">P${rank} • ${d.points} pts • ${escapeAttr(d.team_name || 'Formula 1')}</div>
               </div>
               <span class="fav-pick-star ${isPinned ? 'active' : ''}" title="${isPinned ? 'Unpin driver' : 'Pin driver'}">
-                <i class="fa-${isPinned ? 'solid' : 'regular'} fa-star"></i>
+                <i class="ic ic-${isPinned ? 'starred' : 'star'}" aria-hidden="true"></i>
               </span>
             </button>
           `;
@@ -264,14 +264,14 @@ function renderFavoritesModalBody() {
             <button type="button" class="fav-pick-card ${isPinned ? 'pinned' : ''}" data-pick-team="${escapeAttr(t.team_name)}" style="--pick-color:${color}">
               <span class="fav-pick-bar" style="background:${color}"></span>
               <span class="fav-pick-team-icon" style="background:${color}1f;border-color:${color}55;color:${color}">
-                <i class="fa-solid fa-shield-halved"></i>
+                <i class="ic ic-car" aria-hidden="true"></i>
               </span>
               <div class="fav-pick-info">
                 <div class="fav-pick-name"><span>${escapeAttr(t.team_name)}</span></div>
                 <div class="fav-pick-sub">P${rank} • ${t.points} pts${driverLine ? ` • ${escapeAttr(driverLine)}` : ''}</div>
               </div>
               <span class="fav-pick-star ${isPinned ? 'active' : ''}" title="${isPinned ? 'Unpin constructor' : 'Pin constructor'}">
-                <i class="fa-${isPinned ? 'solid' : 'regular'} fa-star"></i>
+                <i class="ic ic-${isPinned ? 'starred' : 'star'}" aria-hidden="true"></i>
               </span>
             </button>
           `;
@@ -285,7 +285,7 @@ function renderFavoritesModalBody() {
     <div class="fav-modal-shell">
       <div class="fav-modal-header">
         <div class="fav-modal-title-row">
-          <span class="fav-modal-badge"><i class="fa-solid fa-star"></i></span>
+          <span class="fav-modal-badge"><i class="ic ic-starred" aria-hidden="true"></i></span>
           <div>
             <h2>Choose favorites</h2>
             <p>Your driver and team are highlighted across the site.</p>
@@ -307,7 +307,7 @@ function renderFavoritesModalBody() {
           </button>
         </div>
         <div class="fav-search-wrap">
-          <i class="fa-solid fa-magnifying-glass"></i>
+          <i class="ic ic-search" aria-hidden="true"></i>
           <input type="text" id="fav-modal-search" placeholder="Search ${activeModalTab === 'drivers' ? 'driver or team' : 'constructor'}..." value="${escapeAttr(activeModalSearch)}" autocomplete="off">
         </div>
       </div>

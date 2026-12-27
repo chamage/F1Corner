@@ -328,7 +328,7 @@ export function getDriverFlagImg(acronym, extraStyles = '') {
   const norm = acronym ? acronym.toUpperCase() : '';
   const info = DRIVER_NATIONALITY[norm];
   if (!info || !info.code) {
-    return `<i class="fa-solid fa-flag-checkered" style="color: var(--text-muted); ${extraStyles}" title="${norm}"></i>`;
+    return `<i class="ic ic-flag" style="color: var(--text-muted); ${extraStyles}" title="${norm}"></i>`;
   }
   const defaultStyles = 'width: 20px; height: auto; border-radius: 2px; vertical-align: middle; box-shadow: 0 1px 3px rgba(0,0,0,0.25); display: inline-block;';
   return `<img src="https://flagcdn.com/w40/${info.code}.png" alt="${info.country}" title="${info.country}" style="${defaultStyles} ${extraStyles}">`;
@@ -361,7 +361,7 @@ export function formatRoundRanges(rounds) {
   } else {
     ranges.push(`${start}–${end}`);
   }
-  return ranges.length === 1 ? `Round ${ranges[0]}` : `Rounds ${ranges.join(', ')}`;
+  return rounds.length === 1 ? `Round ${ranges[0]}` : `Rounds ${ranges.join(', ')}`;
 }
 
 

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <!-- Only code from this site may run, and it may only talk to the services listed here -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com; font-src https://fonts.gstatic.com https://cdnjs.cloudflare.com; img-src 'self' data: https:; connect-src 'self' https://api.openf1.org https://api.jolpi.ca https://api.pitcorner.com https://cloudflareinsights.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://api.openf1.org https://api.jolpi.ca https://api.pitcorner.com https://cloudflareinsights.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>PitCorner — Formula 1 Season Stats &amp; Analytics</title>
   <meta name="description" content="Your all-in-one Formula 1 fan dashboard. Live standings, race analytics, head-to-head comparisons, pit strategies, and more. Powered by OpenF1 data.">
@@ -29,9 +29,9 @@
   <link rel="icon" type="image/png" sizes="512x512" href="/icon-512.png">
 
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..900&display=swap">
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" integrity="sha512-iecdLmaskl7CVkqkXNQ/ZH/XLlvWZOJyj7Yy7tcenmpD1ypASozpmT/E0iPtmFIB46ZmdtAc9eNBvH0H/ZpiBw==" crossorigin="anonymous">
   <link rel="stylesheet" href="index.css">
   <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="whatif.css">
 
   <!-- PWA & Mobile Optimization -->
   <link rel="manifest" href="manifest.json">
@@ -46,14 +46,14 @@
   <div id="api-loading-banner" class="api-loading-banner" role="status">
     <div class="api-loading-inner">
       <div class="api-loading-spinner">
-        <i class="fa-solid fa-satellite-dish"></i>
+        <i class="ic ic-signal" aria-hidden="true"></i>
       </div>
       <div class="api-loading-text">
         <strong>Loading season</strong>
         <span>Getting the latest results.</span>
       </div>
       <button class="api-loading-dismiss" aria-label="Dismiss">
-        <i class="fa-solid fa-xmark"></i>
+        <i class="ic ic-close" aria-hidden="true"></i>
       </button>
     </div>
     <div class="api-loading-progress"><div class="api-loading-progress-bar"></div></div>
@@ -78,7 +78,7 @@
 
       <div class="nav-right">
         <button id="nav-favorites-btn" class="nav-action-btn fav-nav-btn" title="Pin Favorite Driver &amp; Team">
-          <i class="fa-regular fa-star" id="nav-fav-icon"></i><span id="nav-fav-label">Favorites</span>
+          <i class="ic ic-star" id="nav-fav-icon" aria-hidden="true"></i><span id="nav-fav-label">Favorites</span>
         </button>
         <button id="nav-changelog-btn" class="nav-action-btn" title="Changelog">
           <i class="ic ic-history" aria-hidden="true"></i><span>Changelog</span>
@@ -90,7 +90,7 @@
           <span class="year-selector-label">Season</span>
           <button id="year-select-trigger" class="year-select-btn" title="Choose season" aria-label="Choose season">
             <span id="current-year-display">2026</span>
-            <i class="fa-solid fa-chevron-down"></i>
+            <i class="ic ic-chevdown" aria-hidden="true"></i>
           </button>
         </div>
         <button class="nav-toggle" id="nav-toggle" aria-label="Menu" aria-controls="mobile-menu" aria-expanded="false">
@@ -104,8 +104,8 @@
   <div class="mobile-menu" id="mobile-menu">
     <button type="button" data-opens="footer-changelog-btn"><i class="ic ic-history" aria-hidden="true"></i><span>Changelog</span></button>
     <button type="button" data-opens="footer-roadmap-btn"><i class="ic ic-map" aria-hidden="true"></i><span>Roadmap</span></button>
-    <button type="button" data-opens="footer-feedback-btn"><i class="fa-solid fa-comments"></i><span>Send feedback</span></button>
-    <button type="button" data-opens="footer-support-btn"><i class="fa-solid fa-mug-hot"></i><span>Support PitCorner</span></button>
+    <button type="button" data-opens="footer-feedback-btn"><i class="ic ic-chat" aria-hidden="true"></i><span>Send feedback</span></button>
+    <button type="button" data-opens="footer-support-btn"><i class="ic ic-mug" aria-hidden="true"></i><span>Support PitCorner</span></button>
   </div>
 
   <!-- ── App Container ── -->
@@ -177,11 +177,11 @@
           <div id="dashboard-legend-collapsible" style="margin-top:16px; border-top:1px solid var(--border-subtle); padding-top:12px; text-align:left;">
             <button id="fb-legend-toggle" style="background:none;border:none;width:100%;text-align:left;padding:0;font-family:'Archivo',sans-serif;font-size:0.8rem;font-weight:700;color:var(--text-secondary);margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;outline:none;transition:color var(--transition-fast);">
               <span style="display:flex;align-items:center;gap:6px;">
-                <i class="fa-solid fa-filter" style="color:var(--f1-red);"></i> Choose who to show
+                <i class="ic ic-filter" aria-hidden="true"></i> Choose who to show
               </span>
               <span style="display:flex;align-items:center;gap:6px;font-size:0.74rem;color:var(--text-muted);text-transform:none;">
                 <span id="fb-legend-toggle-text">Show</span>
-                <i id="fb-legend-toggle-icon" class="fa-solid fa-chevron-down" style="transition:transform var(--transition-base);"></i>
+                <i id="fb-legend-toggle-icon" class="ic ic-chevdown" style="transition:transform var(--transition-base);" aria-hidden="true"></i>
               </span>
             </button>
             <div id="dashboard-chart-legend" style="display:none;flex-wrap:wrap;justify-content:center;gap:10px;padding-top:4px;"></div>
@@ -212,10 +212,10 @@
         <div class="standings-toolbar-right">
           <!-- Standings Search / Filter Input -->
           <div class="standings-search-box">
-            <i class="fa-solid fa-magnifying-glass"></i>
+            <i class="ic ic-search" aria-hidden="true"></i>
             <input type="text" id="standings-search-input" placeholder="Find a driver or team" aria-label="Filter standings table">
             <button type="button" id="standings-search-clear" aria-label="Clear filter" style="display:none;">
-              <i class="fa-solid fa-xmark"></i>
+              <i class="ic ic-close" aria-hidden="true"></i>
             </button>
           </div>
 
@@ -226,15 +226,15 @@
             </div>
             <div class="round-selector-group">
               <button class="round-step-btn" id="standings-round-prev" title="Previous race" aria-label="Previous race">
-                <i class="fa-solid fa-chevron-left"></i>
+                <i class="ic ic-prev" aria-hidden="true"></i>
               </button>
               <select id="standings-round-select" class="standings-round-select" aria-label="Select championship round">
               </select>
               <button class="round-step-btn" id="standings-round-next" title="Next race" aria-label="Next race">
-                <i class="fa-solid fa-chevron-right"></i>
+                <i class="ic ic-next" aria-hidden="true"></i>
               </button>
               <button class="round-reset-btn" id="standings-round-reset" title="Jump to latest completed race" style="display:none;">
-                <i class="fa-solid fa-forward-step"></i> Latest
+                <i class="ic ic-latest" aria-hidden="true"></i> Latest
               </button>
             </div>
           </div>
@@ -272,30 +272,30 @@
           <!-- Filter Chips -->
           <div class="calendar-filters" id="calendar-filters">
             <button type="button" class="cal-filter-btn active" data-filter="all">All</button>
-            <button type="button" class="cal-filter-btn" data-filter="completed"><i class="fa-solid fa-check"></i> Completed</button>
-            <button type="button" class="cal-filter-btn" data-filter="upcoming"><i class="fa-regular fa-clock"></i> Upcoming</button>
-            <button type="button" class="cal-filter-btn" data-filter="sprint"><i class="fa-solid fa-bolt"></i> Sprint</button>
+            <button type="button" class="cal-filter-btn" data-filter="completed"><i class="ic ic-check" aria-hidden="true"></i> Completed</button>
+            <button type="button" class="cal-filter-btn" data-filter="upcoming"><i class="ic ic-clock" aria-hidden="true"></i> Upcoming</button>
+            <button type="button" class="cal-filter-btn" data-filter="sprint"><i class="ic ic-sprint" aria-hidden="true"></i> Sprint</button>
           </div>
 
           <!-- View Mode Toggle: Carousel vs Grid -->
           <div class="calendar-view-toggle">
             <button type="button" id="cal-view-carousel" class="active" title="Horizontal Carousel View" aria-label="Carousel view">
-              <i class="fa-solid fa-arrows-left-right"></i>
+              <i class="ic ic-wide" aria-hidden="true"></i>
             </button>
             <button type="button" id="cal-view-grid" title="Responsive Grid View" aria-label="Grid view">
-              <i class="fa-solid fa-table-cells-large"></i>
+              <i class="ic ic-tiles" aria-hidden="true"></i>
             </button>
           </div>
 
           <div class="calendar-nav-controls">
             <button type="button" class="cal-step-btn" id="cal-scroll-prev" title="Scroll earlier races" aria-label="Scroll earlier races">
-              <i class="fa-solid fa-chevron-left"></i>
+              <i class="ic ic-prev" aria-hidden="true"></i>
             </button>
             <button type="button" class="cal-latest-btn" id="cal-jump-latest" title="Jump to current or latest race">
-              <i class="fa-solid fa-location-crosshairs"></i> Latest
+              <i class="ic ic-locate" aria-hidden="true"></i> Latest
             </button>
             <button type="button" class="cal-step-btn" id="cal-scroll-next" title="Scroll upcoming races" aria-label="Scroll upcoming races">
-              <i class="fa-solid fa-chevron-right"></i>
+              <i class="ic ic-next" aria-hidden="true"></i>
             </button>
           </div>
         </div>
@@ -336,8 +336,8 @@
       <div class="glass-card">
         <div id="race-detail-content">
           <div class="no-data">
-            <div class="no-data-icon">🏎️</div>
-            <div class="no-data-text">Click a completed race in the calendar above</div>
+            <div class="no-data-icon"><i class="ic ic-car" aria-hidden="true"></i></div>
+            <div class="no-data-text">Choose a finished race above</div>
           </div>
         </div>
       </div>
@@ -359,7 +359,7 @@
           <div class="h2h-vs-wrap">
             <div class="h2h-vs">VS</div>
             <button type="button" class="h2h-swap-btn" id="h2h-swap-btn" title="Swap drivers" aria-label="Swap drivers">
-              <i class="fa-solid fa-arrow-right-arrow-left"></i>
+              <i class="ic ic-swap" aria-hidden="true"></i>
             </button>
           </div>
 
@@ -385,241 +385,32 @@
     <!-- ══ SECTION 6: Alternate History Sandbox ══ -->
     <section class="section reveal" id="althistory">
       <h2 class="section-title">What if?</h2>
-      <p class="section-subtitle">Change a race result and see what happens to the championship. Only you see your changes.</p>
+      <p class="section-subtitle">Change results, line-ups or rules and see who would have won. Everything is saved as you go.</p>
 
-      <div class="althistory-container">
-        <!-- Control Bar -->
-        <div class="althistory-controls glass-card">
-          <div class="althistory-status-info">
-            <span class="althistory-badge"><i class="fa-solid fa-flask"></i> Your version</span>
-            <span id="althistory-sync-status" class="althistory-text-muted">No changes yet</span>
-            <span id="althistory-mod-counter" class="alt-mod-pill" style="display:none;"><i class="fa-solid fa-pen"></i> 0 modified</span>
-          </div>
-          <div class="althistory-controls-actions">
-            <button id="althistory-reset-btn" class="alt-btn-danger"><i class="fa-solid fa-arrow-rotate-left"></i> Undo all changes</button>
-          </div>
-        </div>
+      <!-- Filled by js/alt-history.js -->
+      <div id="whatif" class="whatif is-loading">
+        <div id="wi-head" class="wi-head"></div>
+        <div id="wi-verdict" class="wi-verdict" aria-live="polite"><p class="wi-headline">Loading the season…</p></div>
+        <div id="wi-ideas" class="wi-ideas"></div>
+        <div id="wi-strip" class="wi-strip" role="group" aria-label="Rounds. Choose one to edit its result."></div>
 
-        <div class="althistory-workspace">
-          <!-- Left Panel: Calendar and Results Editor -->
-          <div class="althistory-editor-panel glass-card">
-            <div class="panel-header">
-              <h3><i class="ic ic-flag" aria-hidden="true"></i>Edit a race</h3>
-              <select id="althistory-race-select" class="alt-select">
-                <option value="">Choose a race to edit...</option>
-              </select>
+        <div class="wi-work">
+          <section class="wi-box" aria-label="Your changes">
+            <div id="wi-panel-tabs" class="wi-tabs"></div>
+            <div id="wi-panel"></div>
+          </section>
+          <section class="wi-box" aria-label="Outcome">
+            <div id="wi-view-tabs" class="wi-tabs"></div>
+            <div id="wi-view" class="wi-view"></div>
+            <div id="wi-chart" hidden>
+              <div id="wi-chart-tools"></div>
+              <div class="wi-canvas-wrap">
+                <canvas id="wi-canvas" role="img" aria-label="Championship points after each round"></canvas>
+                <div id="wi-tip" class="chart-tooltip"></div>
+              </div>
+              <div id="wi-legend" class="wi-legend" role="group" aria-label="Lines to show"></div>
             </div>
-
-            <!-- Race info & Completion toggles -->
-            <div id="althistory-race-info-block" class="althistory-race-info" style="display:none; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:16px; border-bottom:1px solid var(--border-subtle); padding-bottom:12px;">
-              <div class="althistory-info-meta" style="display:flex; align-items:center; gap:8px;">
-                <span id="althistory-editor-round-label" class="round-label">Round —</span>
-                <h4 id="althistory-editor-gp-name" style="margin:0; font-family:'Archivo',sans-serif;">Select GP</h4>
-              </div>
-              <div style="display:flex; align-items:center; gap:16px; flex-wrap:wrap;">
-                <!-- Fastest Lap Selector -->
-                <div id="alt-fastest-lap-wrap" style="display:none; align-items:center; gap:6px;">
-                  <span style="font-size:0.75rem; font-weight:700; color:var(--text-secondary);"><i class="fa-solid fa-stopwatch" style="color:#ffd700;"></i> FL:</span>
-                  <select id="alt-fastest-lap-select" class="alt-select" style="font-size:0.74rem; padding:4px 8px; font-weight:600; border-radius:4px; max-width:130px;"></select>
-                </div>
-                <div class="althistory-complete-toggle-wrap" style="display:flex; align-items:center;">
-                  <span style="font-size:0.75rem;font-weight:700;color:var(--text-secondary);margin-right:8px;">Completed:</span>
-                  <label class="alt-switch">
-                    <input type="checkbox" id="althistory-complete-checkbox">
-                    <span class="alt-slider"></span>
-                  </label>
-                </div>
-              </div>
-            </div>
-
-            <!-- Session Type Selector for Sprint Weekends -->
-            <div id="althistory-session-type-block" class="althistory-session-type-toggle" style="display:none; margin-bottom:16px; width:100%;">
-              <div class="chart-type-toggle" style="background:rgba(255,255,255,0.02);border:1px solid var(--border-subtle);border-radius:100px;padding:2px;display:flex;width:100%;">
-                <button id="alt-session-toggle-gp" class="active" style="flex:1;text-align:center;">Grand Prix</button>
-                <button id="alt-session-toggle-sprint" style="flex:1;text-align:center;">Sprint</button>
-              </div>
-            </div>
-
-            <!-- Editor results container -->
-            <div class="althistory-editor-body">
-              <div id="althistory-editor-placeholder" class="editor-placeholder">
-                <i class="fa-solid fa-circle-info fa-2x" style="color:var(--text-muted);margin-bottom:var(--space-xs);"></i>
-                <p>Select a race above to edit results</p>
-              </div>
-
-              <!-- List of drivers -->
-              <div id="althistory-results-list" class="althistory-results-list" style="display:none;"></div>
-            </div>
-            
-            <div id="althistory-editor-footer" class="althistory-editor-footer" style="display:none;">
-              <div style="display:flex; gap:8px; align-items:center; margin-right:auto; flex-wrap:wrap;">
-                <button id="alt-copy-latest-btn" class="alt-btn-secondary"><i class="fa-solid fa-clone"></i> Copy Latest Race Order</button>
-                <select id="alt-copy-session-select" class="alt-select" style="display:none; font-size:0.75rem; padding:6px 12px; height: 32px; border-radius:100px;">
-                  <option value="">Copy session order...</option>
-                </select>
-              </div>
-              <button id="althistory-save-btn" class="alt-btn-success"><i class="fa-solid fa-floppy-disk"></i> Save changes</button>
-            </div>
-          </div>
-
-          <!-- Right Panel: Visual Stats Dashboard -->
-          <div class="althistory-stats-panel glass-card">
-            <div class="panel-header">
-              <h3><i class="ic ic-podium" aria-hidden="true"></i>Championship</h3>
-              <div class="althistory-tabs">
-                <button class="alt-tab-btn active" data-tab="alt-standings"><i class="ic ic-podium" aria-hidden="true"></i>Standings</button>
-                <button class="alt-tab-btn" data-tab="alt-heatmap"><i class="ic ic-matrix" aria-hidden="true"></i>Finishes</button>
-                <button class="alt-tab-btn" data-tab="alt-chart"><i class="ic ic-laps" aria-hidden="true"></i>Chart</button>
-                <button class="alt-tab-btn" data-tab="alt-settings"><i class="ic ic-rules" aria-hidden="true"></i>Rules</button>
-              </div>
-            </div>
-
-            <div class="althistory-stats-body">
-              <!-- Standings Tab -->
-              <div id="alt-tab-content-standings" class="alt-tab-content active">
-                <div class="standings-toggle" style="margin-bottom: 12px; margin-top: 0;">
-                  <button class="active" id="alt-standings-drivers-btn"><i class="ic ic-helmet" aria-hidden="true"></i>Drivers</button>
-                  <button id="alt-standings-constructors-btn"><i class="ic ic-car" aria-hidden="true"></i>Teams</button>
-                </div>
-                <div id="althistory-standings-container">
-                  <!-- Rendered dynamically -->
-                </div>
-              </div>
-
-              <!-- Heatmap Tab -->
-              <div id="alt-tab-content-heatmap" class="alt-tab-content" style="display:none;">
-                <div class="standings-toggle" style="margin-bottom: 12px; margin-top: 0;">
-                  <button class="active" id="alt-heatmap-drivers-btn"><i class="ic ic-helmet" aria-hidden="true"></i>Drivers</button>
-                  <button id="alt-heatmap-constructors-btn"><i class="ic ic-car" aria-hidden="true"></i>Teams</button>
-                </div>
-                <div id="althistory-heatmap-container">
-                  <!-- Rendered dynamically -->
-                </div>
-              </div>
-
-              <!-- Championship Chart Tab -->
-              <div id="alt-tab-content-chart" class="alt-tab-content" style="display:none;">
-                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;flex-wrap:wrap;gap:12px;">
-                  <div class="chart-type-toggle" style="background:rgba(255,255,255,0.02);border:1px solid var(--border-subtle);border-radius:100px;padding:2px;">
-                    <button id="alt-chart-toggle-drivers" class="active"><i class="ic ic-helmet" aria-hidden="true"></i>Drivers</button>
-                    <button id="alt-chart-toggle-constructors"><i class="ic ic-car" aria-hidden="true"></i>Teams</button>
-                  </div>
-                  <select id="alt-chart-drivers-count" style="font-family:inherit;font-size:0.75rem;padding:6px 12px;border-radius:100px;background:rgba(255,255,255,0.03);border:1px solid var(--border-subtle);color:var(--text-primary);cursor:pointer;outline:none;font-weight:600;">
-                    <option value="5" style="background:#1a1a2e;">Top 5</option>
-                    <option value="3" style="background:#1a1a2e;">Top 3</option>
-                    <option value="10" style="background:#1a1a2e;">Top 10</option>
-                  </select>
-                </div>
-                <div class="points-tracker-chart-container" style="height:320px; position:relative;">
-                  <canvas id="althistory-championship-chart" style="width:100%;height:100%;"></canvas>
-                </div>
-                <!-- Dynamic Legend filter -->
-                <div style="margin-top:16px; border-top:1px solid var(--border-subtle); padding-top:12px; text-align:left;">
-                  <div id="althistory-chart-legend" style="display:flex;flex-wrap:wrap;justify-content:center;gap:10px;padding-top:4px;"></div>
-                </div>
-              </div>
-
-              <!-- Settings Tab -->
-              <div id="alt-tab-content-settings" class="alt-tab-content" style="display:none; padding-top: 10px;">
-                <div style="display:flex; flex-direction:column; gap:16px;">
-                  
-                  <!-- Points System -->
-                  <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--border-subtle); padding-bottom:12px; flex-wrap:wrap; gap:12px;">
-                    <div>
-                      <div style="font-weight:700; font-size:0.9rem; color:var(--text-primary);">Points System Preset</div>
-                      <div style="font-size:0.75rem; color:var(--text-secondary);">Choose points scoring distribution for races</div>
-                    </div>
-                    <select id="alt-settings-points-system" class="alt-select">
-                      <option value="modern">Modern F1 (25, 18, 15, ...)</option>
-                      <option value="classic">Classic 2003-09 (10, 8, 6, ...)</option>
-                      <option value="retro">Retro 1991-02 (10, 6, 4, ...)</option>
-                      <option value="custom">Custom System...</option>
-                    </select>
-                  </div>
-
-                  <!-- Custom Points Inputs (shown conditionally) -->
-                  <div id="alt-settings-custom-points-block" style="display:none; background:rgba(255,255,255,0.01); border:1px solid var(--border-subtle); border-radius:var(--radius-sm); padding:12px;">
-                    <div style="font-weight:700; font-size:0.8rem; color:var(--text-secondary); margin-bottom:10px; ">Custom Points (P1 to P10)</div>
-                    <div style="display:grid; grid-template-columns:repeat(5, 1fr); gap:8px;">
-                      <div style="display:flex; flex-direction:column; gap:4px; font-size:0.75rem; align-items:center;">
-                        <span>P1</span><input type="number" id="alt-custom-pts-1" value="25" min="0" max="100" style="background:var(--bg-tertiary); border:1px solid var(--border-subtle); color:var(--text-primary); border-radius:4px; padding:4px; outline:none; text-align:center; width:45px;">
-                      </div>
-                      <div style="display:flex; flex-direction:column; gap:4px; font-size:0.75rem; align-items:center;">
-                        <span>P2</span><input type="number" id="alt-custom-pts-2" value="18" min="0" max="100" style="background:var(--bg-tertiary); border:1px solid var(--border-subtle); color:var(--text-primary); border-radius:4px; padding:4px; outline:none; text-align:center; width:45px;">
-                      </div>
-                      <div style="display:flex; flex-direction:column; gap:4px; font-size:0.75rem; align-items:center;">
-                        <span>P3</span><input type="number" id="alt-custom-pts-3" value="15" min="0" max="100" style="background:var(--bg-tertiary); border:1px solid var(--border-subtle); color:var(--text-primary); border-radius:4px; padding:4px; outline:none; text-align:center; width:45px;">
-                      </div>
-                      <div style="display:flex; flex-direction:column; gap:4px; font-size:0.75rem; align-items:center;">
-                        <span>P4</span><input type="number" id="alt-custom-pts-4" value="12" min="0" max="100" style="background:var(--bg-tertiary); border:1px solid var(--border-subtle); color:var(--text-primary); border-radius:4px; padding:4px; outline:none; text-align:center; width:45px;">
-                      </div>
-                      <div style="display:flex; flex-direction:column; gap:4px; font-size:0.75rem; align-items:center;">
-                        <span>P5</span><input type="number" id="alt-custom-pts-5" value="10" min="0" max="100" style="background:var(--bg-tertiary); border:1px solid var(--border-subtle); color:var(--text-primary); border-radius:4px; padding:4px; outline:none; text-align:center; width:45px;">
-                      </div>
-                      <div style="display:flex; flex-direction:column; gap:4px; font-size:0.75rem; align-items:center;">
-                        <span>P6</span><input type="number" id="alt-custom-pts-6" value="8" min="0" max="100" style="background:var(--bg-tertiary); border:1px solid var(--border-subtle); color:var(--text-primary); border-radius:4px; padding:4px; outline:none; text-align:center; width:45px;">
-                      </div>
-                      <div style="display:flex; flex-direction:column; gap:4px; font-size:0.75rem; align-items:center;">
-                        <span>P7</span><input type="number" id="alt-custom-pts-7" value="6" min="0" max="100" style="background:var(--bg-tertiary); border:1px solid var(--border-subtle); color:var(--text-primary); border-radius:4px; padding:4px; outline:none; text-align:center; width:45px;">
-                      </div>
-                      <div style="display:flex; flex-direction:column; gap:4px; font-size:0.75rem; align-items:center;">
-                        <span>P8</span><input type="number" id="alt-custom-pts-8" value="4" min="0" max="100" style="background:var(--bg-tertiary); border:1px solid var(--border-subtle); color:var(--text-primary); border-radius:4px; padding:4px; outline:none; text-align:center; width:45px;">
-                      </div>
-                      <div style="display:flex; flex-direction:column; gap:4px; font-size:0.75rem; align-items:center;">
-                        <span>P9</span><input type="number" id="alt-custom-pts-9" value="2" min="0" max="100" style="background:var(--bg-tertiary); border:1px solid var(--border-subtle); color:var(--text-primary); border-radius:4px; padding:4px; outline:none; text-align:center; width:45px;">
-                      </div>
-                      <div style="display:flex; flex-direction:column; gap:4px; font-size:0.75rem; align-items:center;">
-                        <span>P10</span><input type="number" id="alt-custom-pts-10" value="1" min="0" max="100" style="background:var(--bg-tertiary); border:1px solid var(--border-subtle); color:var(--text-primary); border-radius:4px; padding:4px; outline:none; text-align:center; width:45px;">
-                      </div>
-                    </div>
-                  </div>
-
-                  <!-- Sprint Points -->
-                  <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--border-subtle); padding-bottom:12px; flex-wrap:wrap; gap:12px;">
-                    <div>
-                      <div style="font-weight:700; font-size:0.9rem; color:var(--text-primary);">Sprint Scoring Preset</div>
-                      <div style="font-size:0.75rem; color:var(--text-secondary);">Points system applied to Sprint sessions</div>
-                    </div>
-                    <select id="alt-settings-sprint-system" class="alt-select">
-                      <option value="modern">Modern 2022+ (8 to 1 pt)</option>
-                      <option value="original">Original 2021 (3 to 1 pt)</option>
-                      <option value="disabled">Disabled (0 pts)</option>
-                    </select>
-                  </div>
-
-                  <!-- Fastest Lap Point -->
-                  <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--border-subtle); padding-bottom:12px; flex-wrap:wrap; gap:12px;">
-                    <div>
-                      <div style="font-weight:700; font-size:0.9rem; color:var(--text-primary);">Fastest Lap Point</div>
-                      <div style="font-size:0.75rem; color:var(--text-secondary);">Enable 1 bonus point for fastest lap (top 10 finish)</div>
-                    </div>
-                    <select id="alt-settings-fastest-lap" class="alt-select">
-                      <option value="auto">Auto (Pre-2025 only)</option>
-                      <option value="on">Always On</option>
-                      <option value="off">Always Off</option>
-                    </select>
-                  </div>
-
-                  <!-- Double Points Final -->
-                  <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--border-subtle); padding-bottom:12px; flex-wrap:wrap; gap:12px;">
-                    <div>
-                      <div style="font-weight:700; font-size:0.9rem; color:var(--text-primary);">Double Points Final Round</div>
-                      <div style="font-size:0.75rem; color:var(--text-secondary);">Award double points for the last race of the season</div>
-                    </div>
-                    <label class="alt-switch">
-                      <input type="checkbox" id="alt-settings-double-points">
-                      <span class="alt-slider"></span>
-                    </label>
-                  </div>
-                  
-                  <div style="display:flex; justify-content:flex-end; margin-top:8px;">
-                    <button id="alt-settings-save-btn" class="alt-btn-success"><i class="fa-solid fa-floppy-disk"></i> Save Sandbox Rules</button>
-                  </div>
-                  
-                </div>
-              </div>
-            </div>
-          </div>
+          </section>
         </div>
       </div>
     </section>
@@ -636,13 +427,13 @@
     <div style="margin-top:16px; display:flex; gap:12px; justify-content:center; flex-wrap:wrap;">
       <button id="footer-changelog-btn" class="footer-action-btn"><i class="ic ic-history" aria-hidden="true"></i> Changelog</button>
       <button id="footer-roadmap-btn" class="footer-action-btn"><i class="ic ic-map" aria-hidden="true"></i> Roadmap</button>
-      <button id="footer-feedback-btn" class="footer-action-btn"><i class="fa-solid fa-comments"></i> Send Feedback</button>
-      <button id="footer-support-btn" class="footer-action-btn"><i class="fa-solid fa-mug-hot" style="color: var(--f1-red);"></i> Support Me</button>
-      <button id="footer-privacy-btn" class="footer-action-btn"><i class="fa-solid fa-shield-halved"></i> Privacy Policy</button>
+      <button id="footer-feedback-btn" class="footer-action-btn"><i class="ic ic-chat" aria-hidden="true"></i> Send Feedback</button>
+      <button id="footer-support-btn" class="footer-action-btn"><i class="ic ic-mug" aria-hidden="true"></i> Support Me</button>
+      <button id="footer-privacy-btn" class="footer-action-btn"><i class="ic ic-shield" aria-hidden="true"></i> Privacy Policy</button>
     </div>
     <div id="cache-status" style="margin-top:16px;font-size:0.74rem;color:var(--text-muted);display:flex;align-items:center;justify-content:center;gap:8px;">
       <span id="cache-info"></span>
-      <button id="clear-cache-btn" style="background:var(--bg-glass);border:1px solid var(--border-subtle);color:var(--text-muted);padding:3px 10px;border-radius:100px;font-size:0.74rem;cursor:pointer;font-family:inherit;transition:all 150ms ease;">Clear Cache</button>
+      <button id="clear-cache-btn" style="background:var(--bg-glass);border:1px solid var(--border-subtle);color:var(--text-muted);padding:3px 10px;border-radius:100px;font-size:0.74rem;cursor:pointer;font-family:inherit;transition:all 150ms ease;">Clear saved data</button>
     </div>
   </footer>
 
@@ -657,7 +448,7 @@
 
   <!-- Floating Back to Top Button -->
   <button id="back-to-top-btn" class="back-to-top-btn" aria-label="Back to Top">
-    <i class="fa-solid fa-chevron-up"></i>
+    <i class="ic ic-chevup" aria-hidden="true"></i>
   </button>
 
   <script type="module" src="js/app.js"></script>

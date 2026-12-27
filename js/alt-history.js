@@ -1,1857 +1,862 @@
 // =============================================
-// PITCORNER — Alternate History Sandbox
-// Allows users to modify completed race results,
-// complete future races, and dynamically re-calculate
-// standings, charts, and leader history.
+// PITCORNER — What If
+// Screen for building an alternative season. The maths lives in whatif-engine.js;
+// this file keeps the user's versions, draws them, and handles input.
+// Every change applies and saves straight away; Undo replaces a Save button.
 // =============================================
 
-import { dbGet, dbSet, dbDelete } from './db.js';
-import { getSeasonData, computeStandingsFromSeason, getSeasonScoringLimits } from './season-data.js';
-import { renderDriverStandings, renderConstructorStandings, renderFinishingHeatmap } from './standings.js';
+import { dbGet, dbSet } from './db.js';
+import { getSeasonData, computeStandingsFromSeason } from './season-data.js';
+import { renderFinishingHeatmap } from './standings.js';
 import { drawLineChart, withTeammateDashes } from './charts.js';
-import { getTeamColor, getPointsForPosition, isPast, $ } from './utils.js';
-import { getMeetings, getMeetingSessions, getFinishingOrder, getLaps, getSessionDrivers } from './api.js';
+import { getTeamColor, isPast, debounce, $ } from './utils.js';
+import { getMeetingSessions, getFinishingOrder, getLaps, getSessionDrivers } from './api.js';
+import {
+  POINTS_PRESETS, STATUSES, RACE_WEIGHTS, CUSTOM_SLOTS, getEraRules, createScenario, normalizeScenario, migrateOldScenario,
+  rulesDiffer, countEdits, buildBase, realOrder, isSameAsReal, runScenario, runTitleOdds
+} from './whatif-engine.js';
 
-// Global Sandbox State
-let currentYear = 2026;
-let officialSeasonData = null;
-let altSeasonData = null;
-let altStandings = null;
-let userModifications = {}; // session_key -> { results: [], fastest_lap_driver, is_completed }
-let activeSelectedSessionKey = '';
-let activeEditingSessionType = 'gp'; // 'gp' or 'sprint'
+const CHART_PAD = 44;
+const UNDO_LIMIT = 60;
+const LAST = 99; // "to the end", also when more rounds are added later
 
-let sandboxSettings = {
-  pointsSystem: 'modern',
-  customPoints: [25, 18, 15, 12, 10, 8, 6, 4, 2, 1],
-  sprintPointsSystem: 'modern',
-  fastestLapPoint: 'auto',
-  doublePointsFinal: false
+let year = null;
+let loadId = 0;
+let base = null;       // the real season, compact
+let real = null;       // the real season played through the engine: what every comparison uses
+let result = null;     // the user's version
+let official = null;
+let store = null;      // { active, versions: [{ id, name, scenario }] }
+let undoStack = [];
+let redoStack = [];
+let odds = null;       // null | { progress } | result of runTitleOdds
+let oddsRun = 0;
+
+const ui = { panel: 'season', view: 'standings', table: 'drivers', chart: 'yours', session: '', picked: null, extraSessions: new Map() };
+
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const version = () => store.versions.find(v => v.id === store.active) || store.versions[0];
+const scenario = () => version().scenario;
+const colourOf = team => getTeamColor(base.teams.get(team));
+// The live data writes surnames in capitals ("Max VERSTAPPEN")
+const tidy = name => String(name).replace(/\p{Lu}{3,}/gu, w => w[0] + w.slice(1).toLowerCase());
+const nameOf = id => (base.drivers.has(id) ? tidy(base.drivers.get(id).name) : id);
+const shortName = id => nameOf(id).split(' ').slice(1).join(' ') || nameOf(id);
+const plural = (n, word) => `${n} ${word}${Math.abs(n) === 1 ? '' : 's'}`;
+const signed = n => (n > 0 ? `+${n}` : `${n}`.replace('-', '−'));
+const defaultSimStart = () => (base.isComplete ? Math.floor(base.rounds.length / 2) + 1 : Math.min(base.lastRun + 1, LAST));
+
+// ── Loading and saving ──
+
+export async function initAltHistory(newYear) {
+  const id = ++loadId;
+  const root = $('#whatif');
+  if (!root) return;
+  bindEvents(root);
+  const isSync = newYear === year && store;
+  if (!isSync) {
+    year = null;
+    root.classList.add('is-loading');
+  }
+  try {
+    const season = await getSeasonData(newYear);
+    const newOfficial = computeStandingsFromSeason(season);
+    const newBase = buildBase(season, newOfficial);
+    const newStore = isSync ? store : await loadStore(newBase, Number(newYear));
+    if (id !== loadId) return;
+
+    base = newBase;
+    official = newOfficial;
+    real = runScenario(base, createScenario(base.year));
+    if (!isSync) {
+      store = newStore;
+      undoStack = [];
+      redoStack = [];
+      Object.assign(ui, { session: '', picked: null, extraSessions: new Map() });
+    }
+    year = newYear;
+    root.classList.remove('is-loading');
+    refresh();
+  } catch (err) {
+    if (id !== loadId) return;
+    console.error('[What If] Could not load the season:', err);
+    $('#wi-verdict').innerHTML = '<p class="wi-headline">This season could not be loaded.</p><p class="wi-detail">Reload the page to try again.</p>';
+  }
+}
+
+const storeKey = y => `althistory_v2_${y}`; // clearing the cache keeps keys starting with althistory_
+
+async function loadStore(forBase, y) {
+  const saved = await dbGet('compiled_races', storeKey(y));
+  const versions = (Array.isArray(saved?.versions) ? saved.versions : [])
+    .map((v, i) => ({ id: String(v.id || i + 1), name: String(v.name || 'My version').slice(0, 40), scenario: normalizeScenario(v.scenario, y) }));
+  if (versions.length) return { active: String(saved.active), versions };
+
+  const [oldMods, oldSettings] = await Promise.all([
+    dbGet('compiled_races', `althistory_mods_${y}`), dbGet('compiled_races', `althistory_settings_${y}`)
+  ]);
+  return { active: '1', versions: [{ id: '1', name: 'My version', scenario: migrateOldScenario(forBase, y, oldMods, oldSettings) }] };
+}
+
+const writeStore = debounce((key, data) => dbSet('compiled_races', key, data), 250);
+const save = () => writeStore(storeKey(base.year), structuredClone(store));
+
+/** All edits go through here: remember the old state, change, recalculate, save. */
+function edit(mutate) {
+  const before = structuredClone(scenario());
+  mutate(scenario());
+  for (const [key, race] of Object.entries(scenario().races)) {
+    const session = base.sessions.find(s => s.key === key);
+    const isEmpty = !race.order && !race.cancelled && race.weight === 1 && race.fastest === undefined;
+    if (isEmpty || (session && isSameAsReal(session, race))) delete scenario().races[key];
+  }
+  undoStack.push(before);
+  if (undoStack.length > UNDO_LIMIT) undoStack.shift();
+  redoStack = [];
+  save();
+  refresh();
+}
+
+function timeTravel(from, to) {
+  if (!from.length) return;
+  to.push(structuredClone(scenario()));
+  version().scenario = from.pop();
+  save();
+  refresh();
+}
+
+function switchVersion(id) {
+  store.active = id;
+  undoStack = [];
+  redoStack = [];
+  save();
+  refresh();
+}
+
+function addVersion(copy) {
+  const id = String(Math.max(0, ...store.versions.map(v => Number(v.id) || 0)) + 1);
+  store.versions.push({
+    id,
+    name: copy ? `${version().name} copy`.slice(0, 40) : `Version ${store.versions.length + 1}`,
+    scenario: copy ? structuredClone(scenario()) : createScenario(base.year)
+  });
+  switchVersion(id);
+}
+
+// ── Drawing ──
+
+function refresh() {
+  if (!base || !store) return;
+  result = runScenario(base, scenario());
+  odds = null;
+  oddsRun++;
+  render();
+}
+
+function render() {
+  const root = $('#whatif');
+  // Panels are redrawn as a whole; put the keyboard focus back where it was
+  const focusKey = root.contains(document.activeElement) ? document.activeElement.dataset.f : null;
+  renderHead();
+  renderVerdict();
+  renderStrip();
+  renderPanel();
+  renderResults();
+  if (focusKey) root.querySelector(`[data-f="${CSS.escape(focusKey)}"]`)?.focus({ preventScroll: true });
+}
+
+const option = (value, label, selected) => `<option value="${esc(value)}"${String(value) === String(selected) ? ' selected' : ''}>${esc(label)}</option>`;
+const select = (f, label, options, selected, extra = '') =>
+  `<select class="wi-select" data-f="${f}" aria-label="${esc(label)}" ${extra}>${options.map(([v, l]) => option(v, l, selected)).join('')}</select>`;
+const button = (act, label, cls = 'wi-btn', extra = '') => `<button type="button" class="${cls}" data-act="${act}" data-f="${act}" ${extra}>${label}</button>`;
+const segmented = (act, items, active, label) => `<div class="wi-seg" role="group" aria-label="${label}">${items.map(([v, l]) =>
+  `<button type="button" data-act="${act}" data-v="${v}" data-f="${act}-${v}" aria-pressed="${v === active}">${l}</button>`).join('')}</div>`;
+
+function renderHead() {
+  const edits = countEdits(scenario(), base.year);
+  const many = store.versions.length > 1;
+  $('#wi-head').innerHTML = `
+    <div class="wi-version">
+      <input class="wi-name" data-f="name" value="${esc(version().name)}" maxlength="40" aria-label="Name of this version">
+      ${many ? select('version', 'Open another version', [['', `Open (${store.versions.length})`], ...store.versions.filter(v => v !== version()).map(v => [v.id, v.name])], '') : ''}
+      ${button('new', 'New')}
+      ${button('copy', 'Duplicate')}
+      ${many ? button('delete', 'Delete') : ''}
+    </div>
+    <div class="wi-history">
+      ${button('undo', '<i class="ic ic-undo" aria-hidden="true"></i> Undo', 'wi-btn', undoStack.length ? '' : 'disabled')}
+      ${button('redo', '<i class="ic ic-redo" aria-hidden="true"></i> Redo', 'wi-btn', redoStack.length ? '' : 'disabled')}
+      ${button('reset', 'Start over', 'wi-btn', edits ? '' : 'disabled')}
+    </div>`;
+}
+
+const gapText = (tables, byWins) => {
+  const [a, b] = tables;
+  if (!b) return '';
+  if (byWins && a.wins !== b.wins) return `${plural(a.wins, 'win')} to ${b.wins}`;
+  const gap = Math.round((a.total - b.total) * 100) / 100;
+  if (gap === 0) return `level on points with ${a.name === a.team ? b.name : shortName(b.id)}`;
+  return `${plural(gap, 'point')} ahead of ${a.name === a.team ? b.name : shortName(b.id)}`;
 };
 
-let chartActiveType = 'drivers'; // 'drivers' or 'constructors'
-let heatmapActiveType = 'drivers'; // 'drivers' or 'constructors'
-let chartSelectedDrivers = new Set();
-let chartSelectedConstructors = new Set();
-let chartLegendExpanded = false;
-let chartTogglesInitialized = false;
-
-/**
- * Initialize the Alternate History Sandbox panel
- */
-let loadedYear = null;
-let altLoadId = 0;
-const CHART_PAD = 44;
-let chartUserEdited = false; // until the user picks lines, keep following the real top N
-
-/** Rules the season really used, so an untouched sandbox matches the era. */
-function getEraSettings(year) {
-  const era = getSeasonScoringLimits(year);
-  const presets = { modern: [25, 18, 15, 12, 10, 8, 6, 4, 2, 1], classic: [10, 8, 6, 5, 4, 3, 2, 1], retro: [10, 6, 4, 3, 2, 1] };
-  const match = Object.keys(presets).find(k => presets[k].join() === era.gpSlotPoints.join());
-  const customPoints = Array.from({ length: 10 }, (_, i) => (match ? presets.modern[i] : (era.gpSlotPoints[i] || 0)));
-  return {
-    pointsSystem: match || 'custom',
-    customPoints,
-    sprintPointsSystem: era.sprintSlotPoints[0] === 3 ? 'original' : 'modern',
-    fastestLapPoint: era.awardFastestLap ? 'on' : 'off',
-    doublePointsFinal: era.doublePointsFinal
-  };
-}
-
-/** Opening an official race loads it into the editor; that alone is not a modification. */
-function isSameAsOfficial(sessionKey, mod) {
-  const race = officialSeasonData?.races.find(r => r.session_key == sessionKey);
-  if (!race || !mod || race.results.length !== mod.results.length) return false;
-  return (race.fastest_lap_driver || null) == (mod.fastest_lap_driver || null)
-    && race.results.every((r, i) => r.driver_number === mod.results[i].driver_number
-      && r.position === mod.results[i].position
-      && r.status === mod.results[i].status);
-}
-
-export async function initAltHistory(year) {
-  if (loadedYear === year && officialSeasonData) {
-    // Background sync of the same season: take the new official results, keep unsaved edits
-    const loadId = ++altLoadId;
-    const fresh = await getSeasonData(year);
-    if (loadId !== altLoadId) return;
-    officialSeasonData = fresh;
-    refreshAltViews();
-    if (!activeSelectedSessionKey) populateRaceSelector();
+function renderVerdict() {
+  const el = $('#wi-verdict');
+  const [champ] = result.drivers;
+  const [realChamp] = real.drivers;
+  const edits = countEdits(scenario(), base.year);
+  if (!champ) {
+    el.innerHTML = `<p class="wi-headline">${edits ? 'No races left in this version.' : 'No results yet this season.'}</p>
+      <p class="wi-detail">${edits ? 'Undo a change to bring some back.' : 'Come back after the first race.'}</p>`;
+    $('#wi-ideas').innerHTML = '';
     return;
   }
-  loadedYear = null;
-  currentYear = year;
-  chartSelectedDrivers.clear();
-  chartSelectedConstructors.clear();
-  chartUserEdited = false;
-  activeSelectedSessionKey = '';
-  heatmapActiveType = 'drivers';
-  
-  // Setup tabs
-  setupAltTabs();
-  
-  // Setup settings panel listeners
-  setupSettingsListeners();
-  
-  // Setup save, reset, change listeners
-  setupActionListeners();
+  const byWins = scenario().rules.decidedBy === 'wins';
+  const name = `<strong>${esc(nameOf(champ.id))}</strong>`;
+  const isDone = result.isFinished;
+  let headline;
+  if (!edits) headline = isDone ? `${name} won the ${base.year} title` : `${name} leads the ${base.year} season`;
+  else if (champ.id === realChamp?.id) headline = isDone ? `${name} is still champion` : `${name} still leads`;
+  else headline = isDone ? `${name} is champion instead of ${esc(nameOf(realChamp?.id))}` : `${name} leads instead of ${esc(nameOf(realChamp?.id))}`;
 
-  // Load and render
-  await loadAltData();
+  const team = result.teams[0];
+  const realTeam = real.teams[0];
+  const changedWinners = result.sessions.filter(s => !s.isSprint && winnerOf(s) !== winnerOf(real.byKey.get(s.key))).length;
+  const facts = [
+    ['Drivers', `${esc(gapText(result.drivers, byWins))}`, edits ? gapText(real.drivers, false) : ''],
+    team && ['Teams', `${esc(team.name)}, ${esc(gapText(result.teams, byWins))}`, edits && realTeam ? (realTeam.id !== team.id ? realTeam.name : gapText(real.teams, false)) : ''],
+    result.decidedRound && ['Title decided', `Round ${result.decidedRound}, ${esc(base.rounds[result.decidedRound - 1]?.name)}`, edits && real.decidedRound && real.decidedRound !== result.decidedRound ? `round ${real.decidedRound}` : ''],
+    edits && ['Different winner', plural(changedWinners, 'race'), '']
+  ].filter(Boolean).map(([k, v, was]) => [k, v, v.toLowerCase().includes(esc(was).toLowerCase()) ? '' : was]);
+
+  el.style.setProperty('--team', colourOf(champ.team));
+  el.innerHTML = `
+    <p class="wi-headline">${headline}</p>
+    <dl class="wi-facts">${facts.map(([k, v, was]) => `<div><dt>${k}</dt><dd>${v}${was ? `<small>Really: ${esc(was)}</small>` : ''}</dd></div>`).join('')}</dl>`;
+
+  $('#wi-ideas').innerHTML = edits ? '' : `<span>Try one:</span>${ideas().map(([label], i) =>
+    `<button type="button" class="wi-chip" data-act="idea" data-v="${i}">${esc(label)}</button>`).join('')}`;
 }
 
-/**
- * Setup Alt History Sandbox panel tab switching
- */
-function setupAltTabs() {
-  const tabBtns = document.querySelectorAll('.alt-tab-btn');
-  tabBtns.forEach(btn => {
-    // Clone to strip old listeners
-    const newBtn = btn.cloneNode(true);
-    btn.parentNode.replaceChild(newBtn, btn);
-
-    newBtn.addEventListener('click', () => {
-      document.querySelectorAll('.alt-tab-btn').forEach(b => b.classList.remove('active'));
-      document.querySelectorAll('.alt-tab-content').forEach(c => c.style.display = 'none');
-
-      newBtn.classList.add('active');
-      const tabId = newBtn.dataset.tab;
-      
-      if (tabId === 'alt-standings') {
-        $('#alt-tab-content-standings').style.display = 'block';
-      } else if (tabId === 'alt-heatmap') {
-        $('#alt-tab-content-heatmap').style.display = 'block';
-        renderAltHeatmap();
-      } else if (tabId === 'alt-chart') {
-        $('#alt-tab-content-chart').style.display = 'block';
-        // Redraw chart when visible to ensure canvas boundaries align
-        drawAltChampionshipChart();
-      } else if (tabId === 'alt-settings') {
-        $('#alt-tab-content-settings').style.display = 'block';
-        populateSettingsForm();
-      }
-    });
-  });
-
-  // Standings type buttons
-  const driversBtn = $('#alt-standings-drivers-btn');
-  const constructorsBtn = $('#alt-standings-constructors-btn');
-
-  if (driversBtn && constructorsBtn) {
-    const newDriversBtn = driversBtn.cloneNode(true);
-    const newConstructorsBtn = constructorsBtn.cloneNode(true);
-    
-    newDriversBtn.classList.add('active');
-    newConstructorsBtn.classList.remove('active');
-    
-    driversBtn.parentNode.replaceChild(newDriversBtn, driversBtn);
-    constructorsBtn.parentNode.replaceChild(newConstructorsBtn, constructorsBtn);
-
-    newDriversBtn.addEventListener('click', () => {
-      newDriversBtn.classList.add('active');
-      newConstructorsBtn.classList.remove('active');
-      renderAltStandingsTable('drivers');
-    });
-
-    newConstructorsBtn.addEventListener('click', () => {
-      newConstructorsBtn.classList.add('active');
-      newDriversBtn.classList.remove('active');
-      renderAltStandingsTable('constructors');
-    });
-  }
-
-  // Heatmap type buttons
-  const heatmapDriversBtn = $('#alt-heatmap-drivers-btn');
-  const heatmapConstructorsBtn = $('#alt-heatmap-constructors-btn');
-
-  if (heatmapDriversBtn && heatmapConstructorsBtn) {
-    const newHeatmapDriversBtn = heatmapDriversBtn.cloneNode(true);
-    const newHeatmapConstructorsBtn = heatmapConstructorsBtn.cloneNode(true);
-    
-    newHeatmapDriversBtn.classList.add('active');
-    newHeatmapConstructorsBtn.classList.remove('active');
-    
-    heatmapDriversBtn.parentNode.replaceChild(newHeatmapDriversBtn, heatmapDriversBtn);
-    heatmapConstructorsBtn.parentNode.replaceChild(newHeatmapConstructorsBtn, heatmapConstructorsBtn);
-
-    newHeatmapDriversBtn.addEventListener('click', () => {
-      newHeatmapDriversBtn.classList.add('active');
-      newHeatmapConstructorsBtn.classList.remove('active');
-      heatmapActiveType = 'drivers';
-      renderAltHeatmap();
-    });
-
-    newHeatmapConstructorsBtn.addEventListener('click', () => {
-      newHeatmapConstructorsBtn.classList.add('active');
-      newHeatmapDriversBtn.classList.remove('active');
-      heatmapActiveType = 'constructors';
-      renderAltHeatmap();
-    });
-  }
+/** Ready-made scenarios built from this season's own cast. */
+function ideas() {
+  const [first, second] = real.drivers;
+  const era = getEraRules(base.year);
+  const half = Math.floor(base.rounds.length / 2) + 1;
+  return [
+    second && [`${shortName(first.id)} and ${shortName(second.id)} swap cars`, s => s.changes.push(newChange('swap'))],
+    ['Nobody retires', s => s.changes.push(newChange('nodnf'))],
+    base.hasGrids && ['Qualifying decides every race', s => s.changes.push(newChange('grid'))],
+    [`${shortName(first.id)} misses the first five races`, s => s.changes.push({ ...newChange('out'), to: 5 })],
+    ['Most wins takes the title', s => { s.rules.decidedBy = 'wins'; }],
+    era.points === 'modern' && ['Points from the 1990s', s => { s.rules.points = 'retro'; }],
+    base.isComplete && base.rounds.length > 3 && [`Replay everything from round ${half}`, s => { s.sim = { mode: 'random', from: half, chaos: 2, seed: newSeed() }; }]
+  ].filter(Boolean);
 }
 
-/**
- * Setup controls listeners (Save, Reset, Dropdowns)
- */
-function setupActionListeners() {
-  // Reset button
-  const resetBtn = $('#althistory-reset-btn');
-  if (resetBtn) {
-    const newResetBtn = resetBtn.cloneNode(true);
-    resetBtn.parentNode.replaceChild(newResetBtn, resetBtn);
-    newResetBtn.addEventListener('click', async () => {
-      if (confirm('Are you sure you want to discard all alternate history modifications and reset to official results?')) {
-        await dbDelete('compiled_races', `althistory_mods_${currentYear}`);
-        activeSelectedSessionKey = '';
-        await loadAltData();
-      }
-    });
-  }
-
-  // Save button
-  const saveBtn = $('#althistory-save-btn');
-  if (saveBtn) {
-    const newSaveBtn = saveBtn.cloneNode(true);
-    saveBtn.parentNode.replaceChild(newSaveBtn, saveBtn);
-    newSaveBtn.addEventListener('click', async () => {
-      await saveCurrentRaceEdit();
-    });
-  }
-
-  // Selector dropdown
-  const selectEl = $('#althistory-race-select');
-  if (selectEl) {
-    const newSelectEl = selectEl.cloneNode(true);
-    selectEl.parentNode.replaceChild(newSelectEl, selectEl);
-    newSelectEl.addEventListener('change', (e) => {
-      activeSelectedSessionKey = e.target.value;
-      activeEditingSessionType = 'gp'; // Default to GP when changing race selection
-      
-      const toggleGp = $('#alt-session-toggle-gp');
-      const toggleSprint = $('#alt-session-toggle-sprint');
-      if (toggleGp && toggleSprint) {
-        toggleGp.classList.add('active');
-        toggleSprint.classList.remove('active');
-      }
-      
-      renderRaceEditor();
-    });
-  }
-
-  // Session type selectors for Sprint Weekends
-  const toggleGp = $('#alt-session-toggle-gp');
-  const toggleSprint = $('#alt-session-toggle-sprint');
-  if (toggleGp && toggleSprint) {
-    const newToggleGp = toggleGp.cloneNode(true);
-    const newToggleSprint = toggleSprint.cloneNode(true);
-    
-    newToggleGp.classList.add('active');
-    newToggleSprint.classList.remove('active');
-    
-    toggleGp.parentNode.replaceChild(newToggleGp, toggleGp);
-    toggleSprint.parentNode.replaceChild(newToggleSprint, toggleSprint);
-
-    newToggleGp.addEventListener('click', () => {
-      newToggleGp.classList.add('active');
-      newToggleSprint.classList.remove('active');
-      activeEditingSessionType = 'gp';
-      renderRaceEditor();
-    });
-
-    newToggleSprint.addEventListener('click', () => {
-      newToggleSprint.classList.add('active');
-      newToggleGp.classList.remove('active');
-      activeEditingSessionType = 'sprint';
-      renderRaceEditor();
-    });
-  }
-
-  // Upcoming Completion toggle
-  const completeCheck = $('#althistory-complete-checkbox');
-  if (completeCheck) {
-    const newCompleteCheck = completeCheck.cloneNode(true);
-    completeCheck.parentNode.replaceChild(newCompleteCheck, completeCheck);
-    newCompleteCheck.addEventListener('change', (e) => {
-      const isChecked = e.target.checked;
-      handleSimulationToggle(isChecked);
-    });
-  }
-
-  // Copy Latest button in footer
-  const copyLatestBtn = $('#alt-copy-latest-btn');
-  if (copyLatestBtn) {
-    const newCopyLatestBtn = copyLatestBtn.cloneNode(true);
-    copyLatestBtn.parentNode.replaceChild(newCopyLatestBtn, copyLatestBtn);
-    newCopyLatestBtn.addEventListener('click', () => {
-      copyLatestRaceOrder();
-    });
-  }
-}
-
-/**
- * Helper to retrieve the current active editing session_key (GP key or resolved Sprint key)
- */
-function getCurrentEditingSessionKey() {
-  if (!activeSelectedSessionKey) return '';
-  if (activeEditingSessionType === 'gp') return activeSelectedSessionKey;
-
-  const gpSession = officialSeasonData?.totalRaceSessions.find(s => s.session_key == activeSelectedSessionKey);
-  if (!gpSession) return activeSelectedSessionKey;
-
-  const sprintSession = officialSeasonData?.totalRaceSessions.find(s => s.meeting_key == gpSession.meeting_key && s.session_name === 'Sprint');
-  return sprintSession ? sprintSession.session_key : activeSelectedSessionKey;
-}
-
-/**
- * Load data from IndexedDB and build sandbox state
- */
-async function loadAltData() {
-  const loadId = ++altLoadId;
-  const year = currentYear;
-  try {
-    // 1. Fetch official season details
-    const seasonData = await getSeasonData(year);
-    if (loadId !== altLoadId) return;
-    officialSeasonData = seasonData;
-    
-    // 2. Fetch customizations and settings for this year
-    const savedMods = await dbGet('compiled_races', `althistory_mods_${currentYear}`);
-    userModifications = savedMods || {};
-
-    const savedSettings = await dbGet('compiled_races', `althistory_settings_${currentYear}`);
-    if (savedSettings) {
-      sandboxSettings = savedSettings;
-    } else {
-      sandboxSettings = getEraSettings(currentYear);
-    }
-    loadedYear = year;
-
-    // Update status bar label & mod counter pill
-    const modCount = Object.keys(userModifications).length;
-    const syncStatusEl = $('#althistory-sync-status');
-    if (syncStatusEl) {
-      if (modCount === 0) {
-        syncStatusEl.textContent = 'No changes yet. These are the official standings.';
-      } else {
-        syncStatusEl.textContent = `You changed ${modCount} race${modCount > 1 ? 's' : ''}`;
-      }
-    }
-    const modCounterEl = $('#althistory-mod-counter');
-    if (modCounterEl) {
-      if (modCount > 0) {
-        modCounterEl.style.display = 'inline-flex';
-        modCounterEl.innerHTML = `<i class="fa-solid fa-pen"></i> ${modCount} modified`;
-      } else {
-        modCounterEl.style.display = 'none';
-      }
-    }
-
-    // 3. Apply overrides, compute standings, draw tables and chart
-    refreshAltViews();
-
-    // 4. Populate dropdown selector
-    populateRaceSelector();
-    await renderRaceEditor();
-
-  } catch (err) {
-    console.error('[Alt History] Failed to load sandbox data:', err);
-  }
-}
-
-/** Recompute the sandbox season and redraw everything that depends on it. */
-function refreshAltViews() {
-  buildAltSeasonData();
-  altStandings = computeStandingsFromSeason(altSeasonData, false, sandboxSettings);
-  const activeType = $('#alt-standings-constructors-btn')?.classList.contains('active') ? 'constructors' : 'drivers';
-  renderAltStandingsTable(activeType);
-  renderAltHeatmap();
-  drawAltChampionshipChart();
-}
-
-/**
- * Clone official season data and apply user mods
- */
-function buildAltSeasonData() {
-  if (!officialSeasonData) return;
-
-  // Deep clone races, qualifying, totalRaceSessions
-  const clonedRaces = officialSeasonData.races.map(r => {
-    const mod = userModifications[r.session_key];
-    if (mod) {
-      return {
-        ...r,
-        results: mod.results.map(res => ({ ...res })),
-        fastest_lap_driver: mod.fastest_lap_driver,
-        is_simulated: true
-      };
-    }
-    return {
-      ...r,
-      results: r.results.map(res => ({ ...res })),
-      drivers: r.drivers ? r.drivers.map(d => ({ ...d })) : []
-    };
-  });
-
-  // Rebuild upcoming races list if completed in alt-history
-  const allOfficialSessions = officialSeasonData.totalRaceSessions || [];
-  const processedRaces = [...clonedRaces];
-
-  allOfficialSessions.forEach(session => {
-    // If it's a Race or Sprint session, check if it is completed in alt-history
-    const isSprint = session.session_name === 'Sprint';
-    const hasOfficial = officialSeasonData.races.some(r => r.session_key == session.session_key);
-    
-    // If it's upcoming officially, but completed in alt history, we inject it!
-    if (!hasOfficial) {
-      const mod = userModifications[session.session_key];
-      if (mod && mod.is_completed) {
-        // Find if meeting metadata is available
-        processedRaces.push({
-          session_key: session.session_key,
-          session_name: session.session_name,
-          meeting_key: session.meeting_key,
-          circuit_short_name: session.circuit_short_name || 'GP',
-          date_end: session.date_end,
-          results: mod.results.map(res => ({ ...res })),
-          fastest_lap_driver: mod.fastest_lap_driver,
-          is_simulated: true,
-          drivers: mod.results.map(res => {
-            const dInfo = officialSeasonData.drivers.get(res.name_acronym) || {};
-            return {
-              driver_number: res.driver_number,
-              name_acronym: res.name_acronym,
-              team_name: dInfo.team_name || 'Unknown',
-              team_colour: dInfo.team_colour || '666666'
-            };
-          })
-        });
-      }
-    }
-  });
-
-  // Re-calculate points for all races/sprints under active sandbox rules
-  const finalGpKey = getFinalGpSessionKey();
-  processedRaces.forEach(race => {
-    const isSprint = race.session_name === 'Sprint';
-    race.results.forEach(res => {
-      res.points = calculateDriverPoints(
-        res.position,
-        res.status,
-        res.driver_number == race.fastest_lap_driver,
-        isSprint,
-        race.session_key,
-        finalGpKey
-      );
-    });
-  });
-
-  altSeasonData = {
-    year: officialSeasonData.year,
-    compiledAt: Date.now(),
-    races: processedRaces,
-    qualifying: officialSeasonData.qualifying.map(q => ({
-      ...q,
-      results: q.results.map(res => ({ ...res })),
-      drivers: q.drivers ? q.drivers.map(d => ({ ...d })) : []
-    })),
-    drivers: new Map(officialSeasonData.drivers),
-    totalRaceSessions: allOfficialSessions.map(s => ({ ...s })),
-    is_preliminary: false,
-    is_fetching_background: false
-  };
-}
-
-/**
- * Helper to identify the final chronological GP of the season
- */
-function getFinalGpSessionKey() {
-  if (!officialSeasonData || !officialSeasonData.totalRaceSessions) return '';
-  const gpSessions = officialSeasonData.totalRaceSessions
-    .filter(s => s.session_name === 'Race')
-    .sort((a, b) => new Date(a.date_end) - new Date(b.date_end));
-  if (gpSessions.length === 0) return '';
-  return gpSessions[gpSessions.length - 1].session_key;
-}
-
-/**
- * Setup event listeners for the Sandbox Settings panel
- */
-function setupSettingsListeners() {
-  const pointsSystemSelect = $('#alt-settings-points-system');
-  if (pointsSystemSelect) {
-    pointsSystemSelect.addEventListener('change', (e) => {
-      const isCustom = e.target.value === 'custom';
-      $('#alt-settings-custom-points-block').style.display = isCustom ? 'block' : 'none';
-    });
-  }
-
-  const saveSettingsBtn = $('#alt-settings-save-btn');
-  if (saveSettingsBtn) {
-    const newSaveBtn = saveSettingsBtn.cloneNode(true);
-    saveSettingsBtn.parentNode.replaceChild(newSaveBtn, saveSettingsBtn);
-    
-    newSaveBtn.addEventListener('click', async () => {
-      newSaveBtn.disabled = true;
-      newSaveBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Saving Rules...';
-
-      try {
-        const pointsSystem = $('#alt-settings-points-system').value;
-        const sprintPointsSystem = $('#alt-settings-sprint-system').value;
-        const fastestLapPoint = $('#alt-settings-fastest-lap').value;
-        const doublePointsFinal = $('#alt-settings-double-points').checked;
-
-        const customPoints = [];
-        for (let i = 1; i <= 10; i++) {
-          customPoints.push(parseInt($(`#alt-custom-pts-${i}`).value || '0', 10));
-        }
-
-        sandboxSettings = {
-          pointsSystem,
-          customPoints,
-          sprintPointsSystem,
-          fastestLapPoint,
-          doublePointsFinal
-        };
-
-        // Write settings to IndexedDB
-        await dbSet('compiled_races', `althistory_settings_${currentYear}`, sandboxSettings);
-
-        // Reload data to recalculate all standings/points histories based on new rules
-        await loadAltData();
-
-        newSaveBtn.style.background = '#2ecc71';
-        newSaveBtn.style.borderColor = '#2ecc71';
-        newSaveBtn.style.color = '#111116';
-        newSaveBtn.innerHTML = '<i class="fa-solid fa-check"></i> Saved';
-
-        setTimeout(() => {
-          newSaveBtn.disabled = false;
-          newSaveBtn.style.background = '';
-          newSaveBtn.style.borderColor = '';
-          newSaveBtn.style.color = '';
-          newSaveBtn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Save rules';
-        }, 1500);
-
-      } catch (err) {
-        console.error('[Alt History] Failed to save settings:', err);
-        newSaveBtn.disabled = false;
-        newSaveBtn.style.background = '';
-        newSaveBtn.style.borderColor = '';
-        newSaveBtn.style.color = '';
-        newSaveBtn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Save rules';
-      }
-    });
-  }
-}
-
-/**
- * Populate the Settings Form inputs based on current sandboxSettings values
- */
-function populateSettingsForm() {
-  const pointsSystemSelect = $('#alt-settings-points-system');
-  if (pointsSystemSelect) pointsSystemSelect.value = sandboxSettings.pointsSystem;
-
-  const isCustom = sandboxSettings.pointsSystem === 'custom';
-  $('#alt-settings-custom-points-block').style.display = isCustom ? 'block' : 'none';
-
-  for (let i = 1; i <= 10; i++) {
-    const val = sandboxSettings.customPoints[i - 1] !== undefined ? sandboxSettings.customPoints[i - 1] : 0;
-    const input = $(`#alt-custom-pts-${i}`);
-    if (input) input.value = val;
-  }
-
-  const sprintSelect = $('#alt-settings-sprint-system');
-  if (sprintSelect) sprintSelect.value = sandboxSettings.sprintPointsSystem;
-
-  const fastestSelect = $('#alt-settings-fastest-lap');
-  if (fastestSelect) fastestSelect.value = sandboxSettings.fastestLapPoint;
-
-  const doubleCheck = $('#alt-settings-double-points');
-  if (doubleCheck) doubleCheck.checked = sandboxSettings.doublePointsFinal;
-}
-
-/**
- * Populate race selector dropdown
- */
-function populateRaceSelector() {
-  const selectEl = $('#althistory-race-select');
-  if (!selectEl) return;
-
-  const prevValue = selectEl.value || activeSelectedSessionKey;
-  selectEl.innerHTML = '<option value="">Choose a race to edit...</option>';
-
-  const allSessions = officialSeasonData.totalRaceSessions || [];
-  const gpSessions = allSessions.filter(s => s.session_name === 'Race');
-  
-  gpSessions.forEach((gp, idx) => {
-    const round = idx + 1;
-    const meetingKey = gp.meeting_key;
-    
-    const officiallyCompleted = officialSeasonData.races.some(r => r.session_key == gp.session_key);
-    const simulated = userModifications[gp.session_key]?.is_completed;
-    
-    let badgeText = '';
-    if (officiallyCompleted) {
-      const sprintSession = allSessions.find(s => s.meeting_key == meetingKey && s.session_name === 'Sprint');
-      const isGpModified = userModifications[gp.session_key] !== undefined;
-      const isSprintModified = sprintSession && userModifications[sprintSession.session_key] !== undefined;
-      badgeText = (isGpModified || isSprintModified) ? ' (changed)' : '';
-    } else if (simulated) {
-      badgeText = ' (added by you)';
-    } else {
-      badgeText = ' (upcoming)';
-    }
-
-    const opt = document.createElement('option');
-    opt.value = gp.session_key;
-    opt.textContent = `Round ${round}: ${gp.circuit_short_name} GP${badgeText}`;
-    selectEl.appendChild(opt);
-  });
-
-  if (prevValue && selectEl.querySelector(`option[value="${prevValue}"]`)) {
-    selectEl.value = prevValue;
-    activeSelectedSessionKey = prevValue;
-  } else {
-    selectEl.value = '';
-    activeSelectedSessionKey = '';
-  }
-}
-
-/**
- * Render standings table on the Sandbox Analytics panel
- */
-function renderAltStandingsTable(type) {
-  const container = $('#althistory-standings-container');
-  if (!container || !altStandings) return;
-
-  if (type === 'drivers') {
-    renderDriverStandings(altStandings, container);
-  } else {
-    renderConstructorStandings(altStandings, container);
-  }
-}
-
-/**
- * Render Finishing Position Heatmap for Simulated standings
- */
-function renderAltHeatmap() {
-  const container = $('#althistory-heatmap-container');
-  if (container && altStandings) {
-    renderFinishingHeatmap(altStandings, container, heatmapActiveType);
-  }
-}
-
-/**
- * Toggle simulated completion status for future sessions
- */
-function handleSimulationToggle(completed) {
-  const currentSessionKey = getCurrentEditingSessionKey();
-  if (!currentSessionKey) return;
-  
-  const resultsList = $('#althistory-results-list');
-  const footer = $('#althistory-editor-footer');
-  
-  if (completed) {
-    // Enable simulated results - initialize with driver list from previous races/drivers registry
-    resultsList.style.display = 'flex';
-    footer.style.display = 'flex';
-    $('#althistory-editor-placeholder').style.display = 'none';
-
-    // Check if we already have modifications
-    if (!userModifications[currentSessionKey]) {
-      // Create fresh default results from the latest completed race's active grid
-      // (avoids dumping 23+ drivers onto a 20/22-car grid after mid-season swaps or temporary replacements)
-      let activeDrivers = [];
-      const sortedCompleted = [...(altSeasonData?.races || officialSeasonData.races || [])]
-        .filter(r => r.results && r.results.length > 0)
-        .sort((a, b) => new Date(b.date_end) - new Date(a.date_end));
-      if (sortedCompleted.length > 0) {
-        const latestRace = sortedCompleted[0];
-        const latestMap = new Map((latestRace.drivers || []).map(d => [d.driver_number, d]));
-        activeDrivers = latestRace.results.map(res => {
-          const dSrc = latestMap.get(res.driver_number);
-          const acr = res.name_acronym || dSrc?.name_acronym;
-          const reg = acr ? officialSeasonData.drivers.get(acr) : null;
-          return {
-            driver_number: res.driver_number,
-            name_acronym: acr || reg?.name_acronym || `DRV_${res.driver_number}`
-          };
-        });
-      } else {
-        activeDrivers = Array.from(officialSeasonData.drivers.values());
-      }
-      const mockResults = activeDrivers.map((d, i) => {
-        const pos = i + 1;
-        const status = 'FINISHED';
-        const isSprint = activeEditingSessionType === 'sprint';
-        const isFastest = (i === 0);
-        return {
-          driver_number: d.driver_number,
-          name_acronym: d.name_acronym,
-          position: pos,
-          status: status,
-          points: calculateDriverPoints(pos, status, isFastest, isSprint, currentSessionKey)
-        };
-      });
-
-      userModifications[currentSessionKey] = {
-        results: mockResults,
-        fastest_lap_driver: mockResults[0]?.driver_number || null,
-        is_completed: true
-      };
-    } else {
-      userModifications[currentSessionKey].is_completed = true;
-    }
-    
-    renderResultsEditorList();
-  } else {
-    // Disable simulation - delete modifications
-    resultsList.style.display = 'none';
-    footer.style.display = 'none';
-    $('#althistory-editor-placeholder').style.display = 'flex';
-    
-    if (userModifications[currentSessionKey]) {
-      delete userModifications[currentSessionKey];
-    }
-  }
-}
-/**
- * Load qualifying finishing order as simulated race results for an upcoming session.
- * Maps qualifying positions directly to race finishing positions and populates the editor.
- */
-function loadQualiOrderAsResults(qualiData, sessionKey) {
-  if (!qualiData || !qualiData.results || qualiData.results.length === 0) return;
-
-  const isSprint = activeEditingSessionType === 'sprint';
-  const results = qualiData.results
-    .filter(r => r.status !== 'DNS')
-    .sort((a, b) => a.position - b.position)
-    .map((res, i) => {
-      const pos = i + 1;
-      // Resolve driver acronym from qualifying drivers list or global registry
-      let acronym = null;
-      if (qualiData.drivers) {
-        const dSrc = qualiData.drivers.find(d => d.driver_number === res.driver_number);
-        if (dSrc) acronym = dSrc.name_acronym;
-      }
-      if (!acronym && officialSeasonData.drivers) {
-        for (const [acr, dInfo] of officialSeasonData.drivers) {
-          if (dInfo.driver_number === res.driver_number) { acronym = acr; break; }
-        }
-      }
-      if (!acronym) acronym = `DRV_${res.driver_number}`;
-
-      return {
-        driver_number: res.driver_number,
-        name_acronym: acronym,
-        position: pos,
-        status: 'FINISHED',
-        points: calculateDriverPoints(pos, 'FINISHED', i === 0, isSprint, sessionKey)
-      };
-    });
-
-  userModifications[sessionKey] = {
-    results: results,
-    fastest_lap_driver: results[0]?.driver_number || null,
-    is_completed: true
-  };
-
-  // Toggle UI state to show the editor
-  const checkbox = $('#althistory-complete-checkbox');
-  if (checkbox) { checkbox.checked = true; checkbox.disabled = false; }
-  const resultsList = $('#althistory-results-list');
-  const footer = $('#althistory-editor-footer');
-  const placeholder = $('#althistory-editor-placeholder');
-  if (resultsList) resultsList.style.display = 'flex';
-  if (footer) footer.style.display = 'flex';
-  if (placeholder) placeholder.style.display = 'none';
-
-  renderResultsEditorList();
-}
-
-/**
- * Load driver classification from any completed session of the weekend
- * and populate the alt-history results editor.
- */
-async function loadSessionOrderAsResults(session, sessionKey) {
-  const isSprint = activeEditingSessionType === 'sprint';
-  
-  // Show a loading text or indicator inside the list/placeholder
-  const placeholder = $('#althistory-editor-placeholder');
-  if (placeholder) {
-    placeholder.innerHTML = `
-      <i class="fa-solid fa-spinner fa-spin fa-2x" style="color:var(--text-secondary);margin-bottom:var(--space-xs);"></i>
-      <p style="font-weight:600;color:var(--text-secondary);">Loading session classification...</p>
-    `;
-  }
-  
-  const classification = await fetchSessionClassification(session);
-  if (!classification || classification.length === 0) {
-    alert(`Failed to retrieve results for session: ${session.session_name}`);
-    await renderRaceEditor();
-    return;
-  }
-  
-  const results = classification.map((res, i) => {
-    const pos = i + 1;
-    let acronym = null;
-    if (officialSeasonData.drivers) {
-      for (const [acr, dInfo] of officialSeasonData.drivers) {
-        if (dInfo.driver_number === res.driver_number) {
-          acronym = acr;
-          break;
-        }
-      }
-    }
-    if (!acronym) acronym = `DRV_${res.driver_number}`;
-    
-    return {
-      driver_number: res.driver_number,
-      name_acronym: acronym,
-      position: pos,
-      status: res.status || 'FINISHED',
-      points: calculateDriverPoints(pos, res.status || 'FINISHED', i === 0, isSprint, sessionKey)
-    };
-  });
-  
-  userModifications[sessionKey] = {
-    results: results,
-    fastest_lap_driver: results[0]?.driver_number || null,
-    is_completed: true
-  };
-  
-  // Toggle UI state to show the editor
-  const checkbox = $('#althistory-complete-checkbox');
-  if (checkbox) { checkbox.checked = true; checkbox.disabled = false; }
-  const resultsList = $('#althistory-results-list');
-  const footer = $('#althistory-editor-footer');
-  if (resultsList) resultsList.style.display = 'flex';
-  if (footer) footer.style.display = 'flex';
-  if (placeholder) placeholder.style.display = 'none';
-  
-  renderResultsEditorList();
-}
-
-/**
- * Fetch classification/results for a session (Races, Sprints, Quali, or Practice)
- */
-async function fetchSessionClassification(session) {
-  const sessionKey = session.session_key;
-  const sessionName = session.session_name || '';
-  const isRaceOrSprint = sessionName.includes('Race') || (sessionName.includes('Sprint') && !sessionName.includes('Qualifying') && !sessionName.includes('Shootout'));
-  const isQuali = sessionName.includes('Qualifying') || sessionName.includes('Shootout');
-  
-  if (isRaceOrSprint || isQuali) {
-    const order = await getFinishingOrder(sessionKey).catch(() => []);
-    if (order && order.length > 0) {
-      return order.map(o => ({
-        driver_number: o.driver_number,
-        position: o.position,
-        status: o.status || 'FINISHED'
-      }));
-    }
-  }
-  
-  // For practice sessions or fallback: compute from lap times
-  const [laps, drivers] = await Promise.all([
-    getLaps({ session_key: sessionKey }).catch(() => []),
-    getSessionDrivers(sessionKey).catch(() => [])
-  ]);
-  
-  if (laps.length === 0) {
-    return drivers.map((d, idx) => ({
-      driver_number: d.driver_number,
-      position: idx + 1,
-      status: 'FINISHED'
-    }));
-  }
-  
-  const driverBestLaps = new Map();
-  for (const lap of laps) {
-    if (!lap.lap_duration || lap.lap_duration <= 0) continue;
-    const dn = lap.driver_number;
-    const current = driverBestLaps.get(dn);
-    if (!current || lap.lap_duration < current) {
-      driverBestLaps.set(dn, lap.lap_duration);
-    }
-  }
-  
-  const sorted = Array.from(driverBestLaps.entries())
-    .map(([driver_number, bestLap]) => ({ driver_number, bestLap }))
-    .sort((a, b) => a.bestLap - b.bestLap);
-  
-  const finishedNumbers = new Set(sorted.map(s => s.driver_number));
-  for (const d of drivers) {
-    if (!finishedNumbers.has(d.driver_number)) {
-      sorted.push({ driver_number: d.driver_number, bestLap: Infinity });
-    }
-  }
-  
-  return sorted.map((s, idx) => ({
-    driver_number: s.driver_number,
-    position: idx + 1,
-    status: s.bestLap === Infinity ? 'DNS' : 'FINISHED'
-  }));
-}
-
-/**
- * Copies finishing results from the chronologically closest completed race or sprint session of same type.
- * Initializes/overwrites the active sandbox editor results with this order.
- */
-function copyLatestRaceOrder() {
-  const currentSessionKey = getCurrentEditingSessionKey();
-  if (!currentSessionKey) return;
-
-  if (!officialSeasonData || !altSeasonData) return;
-
-  const isSprint = activeEditingSessionType === 'sprint';
-  const targetSessionName = isSprint ? 'Sprint' : 'Race';
-
-  // Sort matching sessions chronologically
-  const matchedSessions = officialSeasonData.totalRaceSessions
-    .filter(s => s.session_name === targetSessionName)
-    .sort((a, b) => new Date(a.date_end) - new Date(b.date_end));
-
-  const currentIdx = matchedSessions.findIndex(s => s.session_key == currentSessionKey);
-
-  // Search chronologically backwards from current session for first completed results
-  let sourceRace = null;
-  if (currentIdx !== -1) {
-    for (let i = currentIdx - 1; i >= 0; i--) {
-      const sKey = matchedSessions[i].session_key;
-      const raceData = altSeasonData.races.find(r => r.session_key == sKey);
-      if (raceData && raceData.results && raceData.results.length > 0) {
-        sourceRace = raceData;
-        break;
-      }
-    }
-  }
-
-  // If no completed session preceding this round, fallback to the latest completed one overall
-  if (!sourceRace) {
-    for (let i = matchedSessions.length - 1; i >= 0; i--) {
-      const sKey = matchedSessions[i].session_key;
-      const raceData = altSeasonData.races.find(r => r.session_key == sKey);
-      if (raceData && raceData.results && raceData.results.length > 0) {
-        sourceRace = raceData;
-        break;
-      }
-    }
-  }
-
-  if (!sourceRace) {
-    alert(`No completed ${isSprint ? 'sprint' : 'race'} sessions found to copy results from.`);
-    return;
-  }
-
-  const newResults = sourceRace.results.map((res, i) => {
-    const pos = i + 1;
-    // Resolve acronym mapping from driverMap or registry
-    let acronym = res.name_acronym;
-    if (!acronym && officialSeasonData.drivers) {
-      for (const [acr, dInfo] of officialSeasonData.drivers) {
-        if (dInfo.driver_number === res.driver_number) { acronym = acr; break; }
-      }
-    }
-    if (!acronym) acronym = `DRV_${res.driver_number}`;
-
-    return {
-      driver_number: res.driver_number,
-      name_acronym: acronym,
-      position: pos,
-      status: 'FINISHED',
-      points: calculateDriverPoints(pos, 'FINISHED', i === 0, isSprint, currentSessionKey)
-    };
-  });
-
-  userModifications[currentSessionKey] = {
-    results: newResults,
-    fastest_lap_driver: newResults[0]?.driver_number || null,
-    is_completed: true
-  };
-
-  // Toggle UI state to show the editor
-  const checkbox = $('#althistory-complete-checkbox');
-  if (checkbox) { checkbox.checked = true; checkbox.disabled = false; }
-  const resultsList = $('#althistory-results-list');
-  const footer = $('#althistory-editor-footer');
-  const placeholder = $('#althistory-editor-placeholder');
-  if (resultsList) resultsList.style.display = 'flex';
-  if (footer) footer.style.display = 'flex';
-  if (placeholder) placeholder.style.display = 'none';
-
-  renderResultsEditorList();
-
-  // Flash visual feedback on copy buttons
-  const copyBtnPlaceholder = document.getElementById('alt-load-latest-race-btn-placeholder');
-  const copyBtnFooter = document.getElementById('alt-copy-latest-btn');
-  [copyBtnPlaceholder, copyBtnFooter].forEach(btn => {
-    if (btn) {
-      const oldHtml = btn.innerHTML;
-      btn.style.borderColor = '#2ecc71';
-      btn.style.color = '#2ecc71';
-      btn.innerHTML = `<i class="fa-solid fa-check"></i> Copied ${sourceRace.circuit_short_name}!`;
-      setTimeout(() => {
-        btn.style.borderColor = '';
-        btn.style.color = '';
-        btn.innerHTML = oldHtml;
-      }, 1500);
-    }
-  });
-}
-
-/**
- * Render race results editor based on the selected session key
- */
-async function renderRaceEditor() {
-  const infoBlock = $('#althistory-race-info-block');
-  const sessionTypeBlock = $('#althistory-session-type-block');
-  const resultsList = $('#althistory-results-list');
-  const footer = $('#althistory-editor-footer');
-  const placeholder = $('#althistory-editor-placeholder');
-  
-  if (!activeSelectedSessionKey) {
-    infoBlock.style.display = 'none';
-    sessionTypeBlock.style.display = 'none';
-    resultsList.style.display = 'none';
-    footer.style.display = 'none';
-    placeholder.style.display = 'flex';
-    const flWrap = $('#alt-fastest-lap-wrap');
-    if (flWrap) flWrap.style.display = 'none';
-    return;
-  }
-
-  // Get GP details
-  const gpSession = officialSeasonData.totalRaceSessions.find(s => s.session_key == activeSelectedSessionKey);
-  if (!gpSession) {
-    infoBlock.style.display = 'none';
-    sessionTypeBlock.style.display = 'none';
-    resultsList.style.display = 'none';
-    footer.style.display = 'none';
-    placeholder.style.display = 'flex';
-    const flWrap = $('#alt-fastest-lap-wrap');
-    if (flWrap) flWrap.style.display = 'none';
-    return;
-  }
-
-  // Check if Sprint exists for this weekend
-  const sprintSession = officialSeasonData.totalRaceSessions.find(s => s.meeting_key == gpSession.meeting_key && s.session_name === 'Sprint');
-  if (sprintSession) {
-    sessionTypeBlock.style.display = 'block';
-  } else {
-    sessionTypeBlock.style.display = 'none';
-    activeEditingSessionType = 'gp'; // Reset to GP if no sprint weekend
-  }
-
-  const currentSessionKey = getCurrentEditingSessionKey();
-  const currentSession = activeEditingSessionType === 'gp' ? gpSession : sprintSession;
-  
-  const gpSessions = officialSeasonData.totalRaceSessions.filter(s => s.session_name === 'Race');
-  const roundIdx = gpSessions.findIndex(s => s.meeting_key === gpSession.meeting_key) + 1;
-  
-  // Update GP name & round label
-  $('#althistory-editor-round-label').textContent = `Round ${roundIdx}`;
-  $('#althistory-editor-gp-name').textContent = `${gpSession.circuit_short_name} ${activeEditingSessionType === 'gp' ? 'GP' : 'Sprint'}`;
-  infoBlock.style.display = 'flex';
-
-  const officiallyCompleted = officialSeasonData.races.some(r => r.session_key == currentSessionKey);
-  const simulated = userModifications[currentSessionKey]?.is_completed;
-  
-  const checkbox = $('#althistory-complete-checkbox');
-  
-  if (officiallyCompleted) {
-    // If completed officially, simulation is locked on, but results are editable
-    checkbox.checked = true;
-    checkbox.disabled = true;
-    
-    // Load official results into modifications if not already modified
-    if (!userModifications[currentSessionKey]) {
-      const officialRace = officialSeasonData.races.find(r => r.session_key == currentSessionKey);
-      
-      let results = [];
-      if (officialRace) {
-        results = officialRace.results.map(res => {
-          const dSrc = officialRace.drivers ? officialRace.drivers.find(d => d.driver_number === res.driver_number) : null;
-          const acronym = dSrc ? dSrc.name_acronym : `DRV_${res.driver_number}`;
-          return {
-            driver_number: res.driver_number,
-            name_acronym: acronym,
-            position: res.position,
-            status: res.status,
-            points: res.points
-          };
-        });
-      }
-
-      userModifications[currentSessionKey] = {
-        results: results,
-        fastest_lap_driver: officialRace ? (officialRace.fastest_lap_driver || null) : null,
-        is_completed: true
-      };
-    }
-    
-    placeholder.style.display = 'none';
-    resultsList.style.display = 'flex';
-    footer.style.display = 'flex';
-    const footerSelect = $('#alt-copy-session-select');
-    if (footerSelect) footerSelect.style.display = 'none';
-    renderResultsEditorList();
-    
-  } else {
-    // If future race, it is togglable
-    checkbox.disabled = false;
-    
-    // Fetch all sessions of the GP weekend meeting key to populate copying options
-    const allSessions = await getMeetingSessions(gpSession.meeting_key).catch(() => []);
-    
-    const completedOtherSessions = allSessions.filter(s => 
-      s.session_key !== currentSessionKey && 
-      isPast(s.date_end) && 
-      !s.is_cancelled
-    );
-
-    const SESSION_ORDER = ['Practice 1', 'Practice 2', 'Practice 3', 'Sprint Qualifying', 'Sprint Shootout', 'Sprint', 'Qualifying', 'Race'];
-    completedOtherSessions.sort((a, b) => {
-      const orderA = SESSION_ORDER.indexOf(a.session_name);
-      const orderB = SESSION_ORDER.indexOf(b.session_name);
-      return (orderA === -1 ? 99 : orderA) - (orderB === -1 ? 99 : orderB);
-    });
-
-    // Populate the footer dropdown
-    const footerSelect = $('#alt-copy-session-select');
-    if (footerSelect) {
-      if (completedOtherSessions.length > 0) {
-        footerSelect.style.display = 'inline-block';
-        footerSelect.innerHTML = '<option value="">Copy session order...</option>' + completedOtherSessions.map(s => {
-          let label = s.session_name;
-          if (s.session_name === 'Practice 1') label = 'FP1 (Practice 1)';
-          if (s.session_name === 'Practice 2') label = 'FP2 (Practice 2)';
-          if (s.session_name === 'Practice 3') label = 'FP3 (Practice 3)';
-          if (s.session_name === 'Qualifying') label = 'Qualifying';
-          if (s.session_name === 'Sprint Qualifying') label = 'Sprint Qualifying';
-          if (s.session_name === 'Sprint Shootout') label = 'Sprint Shootout';
-          if (s.session_name === 'Sprint') label = 'Sprint Race';
-          return `<option value="${s.session_key}">${label}</option>`;
-        }).join('');
-        
-        // Setup/re-bind change listener
-        const newSelect = footerSelect.cloneNode(true);
-        footerSelect.parentNode.replaceChild(newSelect, footerSelect);
-        newSelect.addEventListener('change', (e) => {
-          const val = e.target.value;
-          if (val) {
-            const selectedSession = completedOtherSessions.find(s => s.session_key == val);
-            if (selectedSession) {
-              loadSessionOrderAsResults(selectedSession, currentSessionKey);
-            }
-          }
-        });
-      } else {
-        footerSelect.style.display = 'none';
-      }
-    }
-
-    if (simulated) {
-      checkbox.checked = true;
-      placeholder.style.display = 'none';
-      resultsList.style.display = 'flex';
-      footer.style.display = 'flex';
-      renderResultsEditorList();
-    } else {
-      checkbox.checked = false;
-      resultsList.style.display = 'none';
-      footer.style.display = 'none';
-      placeholder.style.display = 'flex';
-      const flWrap = $('#alt-fastest-lap-wrap');
-      if (flWrap) flWrap.style.display = 'none';
-
-      let buttonsHtml = '';
-      if (completedOtherSessions.length > 0) {
-        buttonsHtml = completedOtherSessions.map(s => {
-          let label = s.session_name;
-          if (s.session_name === 'Practice 1') label = 'FP1 (Practice 1)';
-          if (s.session_name === 'Practice 2') label = 'FP2 (Practice 2)';
-          if (s.session_name === 'Practice 3') label = 'FP3 (Practice 3)';
-          if (s.session_name === 'Qualifying') label = 'Qualifying';
-          if (s.session_name === 'Sprint Qualifying') label = 'Sprint Qualifying';
-          if (s.session_name === 'Sprint Shootout') label = 'Sprint Shootout';
-          if (s.session_name === 'Sprint') label = 'Sprint Race';
-
-          const isPractice = s.session_name.toLowerCase().includes('practice');
-          const icon = isPractice ? 'fa-stopwatch' : 'fa-flag-checkered';
-          return `<button class="alt-load-session-btn alt-btn-success" data-session-key="${s.session_key}"><i class="fa-solid ${icon}"></i> Load ${label} Order</button>`;
-        }).join('');
-      } else {
-        buttonsHtml = `<p style="font-size:0.75rem;color:var(--text-muted);margin-bottom:8px;"><i class="fa-solid fa-triangle-exclamation"></i> No completed practice or qualifying sessions available for this weekend.</p>`;
-      }
-
-      placeholder.innerHTML = `
-        <i class="fa-solid fa-hourglass-start fa-2x" style="color:var(--text-muted);margin-bottom:var(--space-xs);"></i>
-        <p style="font-weight:600;color:var(--text-secondary);">This session is in the future.</p>
-        <p style="font-size:0.8rem;max-width:300px;margin-top:4px;margin-bottom:12px;">Toggle the "Completed" switch above to simulate this ${activeEditingSessionType === 'gp' ? 'race' : 'sprint'} and edit results.</p>
-        <div style="display:flex; flex-direction:column; gap:8px; align-items:center; width: 100%;">
-          ${buttonsHtml}
-          <button id="alt-load-latest-race-btn-placeholder" class="alt-btn-secondary" style="margin-top:4px;"><i class="fa-solid fa-clone"></i> Copy Latest Race Order</button>
-        </div>
-      `;
-
-      // Wire up click handlers for dynamic load buttons
-      completedOtherSessions.forEach(s => {
-        const btn = placeholder.querySelector(`.alt-load-session-btn[data-session-key="${s.session_key}"]`);
-        if (btn) {
-          btn.addEventListener('click', () => {
-            loadSessionOrderAsResults(s, currentSessionKey);
-          });
-        }
-      });
-
-      // Wire up the Copy Latest Race button in placeholder
-      const copyLatestBtnPlaceholder = document.getElementById('alt-load-latest-race-btn-placeholder');
-      if (copyLatestBtnPlaceholder) {
-        copyLatestBtnPlaceholder.addEventListener('click', () => {
-          copyLatestRaceOrder();
-        });
-      }
-    }
-  }
-}
-
-/**
- * Render reorderable list of drivers inside results editor
- */
-function renderResultsEditorList() {
-  const container = $('#althistory-results-list');
-  const currentSessionKey = getCurrentEditingSessionKey();
-  if (!container || !currentSessionKey) return;
-
-  const data = userModifications[currentSessionKey];
-  if (!data || !data.results) return;
-
-  container.innerHTML = '';
-  const isSprint = activeEditingSessionType === 'sprint';
-
-  // ── Populate Fastest Lap dropdown ──
-  const flWrap = $('#alt-fastest-lap-wrap');
-  const flSelect = $('#alt-fastest-lap-select');
-  if (flWrap && flSelect) {
-    if (isSprint) {
-      flWrap.style.display = 'none';
-    } else {
-      flWrap.style.display = 'flex';
-      
-      const flOptions = ['<option value="">No Fastest Lap</option>'];
-      data.results.forEach(res => {
-        const dInfo = officialSeasonData.drivers.get(res.name_acronym) || { full_name: res.name_acronym };
-        if (res.status === 'FINISHED' || res.status === 'DNF') {
-          flOptions.push(`<option value="${res.driver_number}" ${data.fastest_lap_driver == res.driver_number ? 'selected' : ''}>${res.name_acronym} (${dInfo.full_name})</option>`);
-        }
-      });
-      flSelect.innerHTML = flOptions.join('');
-      
-      const newFlSelect = flSelect.cloneNode(true);
-      flSelect.parentNode.replaceChild(newFlSelect, flSelect);
-      newFlSelect.addEventListener('change', (e) => {
-        const val = e.target.value;
-        data.fastest_lap_driver = val ? parseInt(val, 10) : null;
-        recalculatePointsInEditor();
-        renderResultsEditorList();
-      });
-    }
-  }
-
-  data.results.forEach((res, index) => {
-    const dInfo = officialSeasonData.drivers.get(res.name_acronym) || {
-      full_name: `Driver ${res.name_acronym}`,
-      team_name: 'Unknown',
-      team_colour: '666666'
-    };
-
-    const row = document.createElement('div');
-    row.className = 'althistory-row';
-    row.draggable = true;
-    row.dataset.index = index;
-    row.dataset.acronym = res.name_acronym;
-
-    const teamColor = getTeamColor(dInfo.team_colour);
-    const calculatedPts = calculateDriverPoints(res.position, res.status, res.driver_number == data.fastest_lap_driver, isSprint, currentSessionKey);
-
-    // Build option selectors for finishing status
-    const statusOptions = ['FINISHED', 'DNF', 'DNS', 'DSQ'].map(s => {
-      return `<option value="${s}" ${res.status === s ? 'selected' : ''}>${s}</option>`;
-    }).join('');
-
-    const fastestChecked = data.fastest_lap_driver == res.driver_number ? 'checked' : '';
-    const flRule = sandboxSettings.fastestLapPoint || 'auto';
-    const awardFlPoint = flRule === 'on' ? true : (flRule === 'off' ? false : (currentYear < 2025));
-    const fastestStyle = (isSprint || !awardFlPoint || res.status !== 'FINISHED' || res.position > 10) ? 'display:none;' : '';
-
-    // Build option selectors for position
-    const totalPos = data.results.length;
-    const posOptions = Array.from({ length: totalPos }, (_, i) => {
-      const p = i + 1;
-      return `<option value="${p}" ${res.position === p ? 'selected' : ''}>${p}</option>`;
-    }).join('');
-
-    row.innerHTML = `
-      <div class="althistory-row-left">
-        <div class="althistory-grab-handle">
-          <i class="fa-solid fa-grip-vertical"></i>
-        </div>
-        <div style="display: flex; flex-direction: column; gap: 2px;">
-          <button class="althistory-reorder-btn alt-up" title="Move Up" ${index === 0 ? 'disabled' : ''}>
-            <i class="fa-solid fa-chevron-up"></i>
-          </button>
-          <button class="althistory-reorder-btn alt-down" title="Move Down" ${index === data.results.length - 1 ? 'disabled' : ''}>
-            <i class="fa-solid fa-chevron-down"></i>
-          </button>
-        </div>
-        <div class="althistory-pos-badge-wrap">
-          <select class="althistory-pos-select althistory-pos-badge">
-            ${posOptions}
-          </select>
-        </div>
-        <div class="althistory-driver-meta">
-          <div class="althistory-color-bar" style="background:${teamColor}"></div>
-          <div class="althistory-driver-names">
-            <span class="althistory-driver-acronym">${res.name_acronym}</span>
-            <span class="althistory-driver-fullname">${dInfo.full_name}</span>
-          </div>
-        </div>
-      </div>
-      <div class="althistory-row-right">
-        <select class="althistory-status-select">
-          ${statusOptions}
-        </select>
-        <label class="althistory-fastest-label" style="${fastestStyle}" title="Fastest Lap Point">
-          <input type="checkbox" name="fastest" class="althistory-fastest-input" ${fastestChecked}>
-          <i class="fa-solid fa-stopwatch"></i>
-        </label>
-        <div class="althistory-pts-pill">${calculatedPts} pts</div>
-      </div>
-    `;
-
-    // ── Position Dropdown Selection Handler ──
-    row.querySelector('.althistory-pos-select').addEventListener('change', (e) => {
-      const newPos = parseInt(e.target.value, 10);
-      reorderEditorResults(index, newPos - 1);
-    });
-
-    // ── Button Swapping Handlers (Mobile & Standard UI) ──
-    row.querySelector('.alt-up')?.addEventListener('click', (e) => {
-      e.stopPropagation();
-      swapEditorResults(index, index - 1);
-    });
-
-    row.querySelector('.alt-down')?.addEventListener('click', (e) => {
-      e.stopPropagation();
-      swapEditorResults(index, index + 1);
-    });
-
-    // ── Dropdown Status Handler ──
-    row.querySelector('.althistory-status-select').addEventListener('change', (e) => {
-      res.status = e.target.value;
-      
-      // If driver drops out of finishing status or top 10, remove fastest lap if they held it
-      if (res.status !== 'FINISHED' || res.position > 10) {
-        if (data.fastest_lap_driver == res.driver_number) {
-          data.fastest_lap_driver = null;
-        }
-      }
-      recalculatePointsInEditor();
-      renderResultsEditorList();
-    });
-
-    // ── Fastest Lap Checkbox Handler ──
-    const flInput = row.querySelector('.althistory-fastest-input');
-    flInput?.addEventListener('change', (e) => {
-      if (e.target.checked) {
-        data.fastest_lap_driver = res.driver_number;
-      } else {
-        if (data.fastest_lap_driver == res.driver_number) {
-          data.fastest_lap_driver = null;
-        }
-      }
-      recalculatePointsInEditor();
-      renderResultsEditorList();
-    });
-
-    // ── Drag & Drop Event Listeners ──
-    row.addEventListener('dragstart', (e) => {
-      row.classList.add('dragging');
-      e.dataTransfer.effectAllowed = 'move';
-      e.dataTransfer.setData('text/plain', index);
-    });
-
-    row.addEventListener('dragend', () => {
-      row.classList.remove('dragging');
-      document.querySelectorAll('.althistory-row').forEach(r => r.classList.remove('drag-over'));
-    });
-
-    row.addEventListener('dragover', (e) => {
-      e.preventDefault();
-      row.classList.add('drag-over');
-    });
-
-    row.addEventListener('dragleave', () => {
-      row.classList.remove('drag-over');
-    });
-
-    row.addEventListener('drop', (e) => {
-      e.preventDefault();
-      const fromIdx = parseInt(e.dataTransfer.getData('text/plain'), 10);
-      const toIdx = index;
-      if (fromIdx !== toIdx) {
-        reorderEditorResults(fromIdx, toIdx);
-      }
-    });
-
-    container.appendChild(row);
-  });
-}
-
-/**
- * Swaps two driver entries inside results editor array
- */
-function swapEditorResults(i, j) {
-  const currentSessionKey = getCurrentEditingSessionKey();
-  const data = userModifications[currentSessionKey];
-  if (!data || !data.results) return;
-
-  const temp = data.results[i];
-  data.results[i] = data.results[j];
-  data.results[j] = temp;
-
-  // Re-align position numbers
-  data.results.forEach((r, idx) => r.position = idx + 1);
-
-  recalculatePointsInEditor();
-  renderResultsEditorList();
-}
-
-/**
- * Re-orders editor results from dragging source index to target index
- */
-function reorderEditorResults(fromIdx, toIdx) {
-  const currentSessionKey = getCurrentEditingSessionKey();
-  const data = userModifications[currentSessionKey];
-  if (!data || !data.results) return;
-
-  const item = data.results.splice(fromIdx, 1)[0];
-  data.results.splice(toIdx, 0, item);
-
-  // Re-align position numbers
-  data.results.forEach((r, idx) => r.position = idx + 1);
-
-  recalculatePointsInEditor();
-  renderResultsEditorList();
-}
-
-/**
- * Recalculates points properties in modifications registry array
- */
-function recalculatePointsInEditor() {
-  const currentSessionKey = getCurrentEditingSessionKey();
-  const data = userModifications[currentSessionKey];
-  if (!data || !data.results) return;
-
-  const isSprint = activeEditingSessionType === 'sprint';
-  
-  data.results.forEach(res => {
-    res.points = calculateDriverPoints(
-      res.position,
-      res.status,
-      res.driver_number == data.fastest_lap_driver,
-      isSprint,
-      currentSessionKey
-    );
-  });
-}
-
-/**
- * Calculate dynamic driver points tallies
- */
-function calculateDriverPoints(position, status, isFastest, isSprint, sessionKey, finalGpKeyOverride) {
-  if (status === 'DSQ' || status === 'DNS' || status === 'ABSENT' || status === 'DNF') {
-    return 0;
-  }
-
-  let pts = 0;
-  if (isSprint) {
-    const sprintSys = sandboxSettings.sprintPointsSystem || 'modern';
-    if (sprintSys === 'modern') {
-      const sprintPts = [8, 7, 6, 5, 4, 3, 2, 1];
-      pts = sprintPts[position - 1] || 0;
-    } else if (sprintSys === 'original') {
-      const sprintPts = [3, 2, 1];
-      pts = sprintPts[position - 1] || 0;
-    } else {
-      pts = 0;
-    }
-  } else {
-    const sys = sandboxSettings.pointsSystem || 'modern';
-    if (sys === 'modern') {
-      const gpPts = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
-      pts = gpPts[position - 1] || 0;
-    } else if (sys === 'classic') {
-      const gpPts = [10, 8, 6, 5, 4, 3, 2, 1];
-      pts = gpPts[position - 1] || 0;
-    } else if (sys === 'retro') {
-      const gpPts = [10, 6, 4, 3, 2, 1];
-      pts = gpPts[position - 1] || 0;
-    } else if (sys === 'custom') {
-      const gpPts = sandboxSettings.customPoints || [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
-      pts = gpPts[position - 1] || 0;
-    }
-  }
-
-  // Fastest lap point rules
-  if (!isSprint) {
-    const flRule = sandboxSettings.fastestLapPoint || 'auto';
-    let awardFl = false;
-    if (flRule === 'on') {
-      awardFl = true;
-    } else if (flRule === 'off') {
-      awardFl = false;
-    } else {
-      awardFl = (currentYear < 2025);
-    }
-
-    if (awardFl && isFastest && position <= 10) {
-      pts += 1;
-    }
-  }
-
-  // Double points final round
-  if (sandboxSettings.doublePointsFinal && sessionKey) {
-    const finalGpKey = finalGpKeyOverride || getFinalGpSessionKey();
-    if (sessionKey == finalGpKey) {
-      pts *= 2;
-    }
-  }
-
-  return pts;
-}
-
-/**
- * Save user edits for the active session to IndexedDB
- */
-async function saveCurrentRaceEdit() {
-  const currentSessionKey = getCurrentEditingSessionKey();
-  if (!currentSessionKey) return;
-  
-  const saveBtn = $('#althistory-save-btn');
-  if (saveBtn) {
-    saveBtn.disabled = true;
-    saveBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Saving...';
-  }
-
-  try {
-    // Make sure points properties are updated
-    recalculatePointsInEditor();
-
-    // Races that were only opened, not changed, stay official
-    for (const [key, mod] of Object.entries(userModifications)) {
-      if (isSameAsOfficial(key, mod)) delete userModifications[key];
-    }
-
-    // Write modifications map back to IndexedDB
-    await dbSet('compiled_races', `althistory_mods_${currentYear}`, userModifications);
-    
-    // Reload state completely
-    await loadAltData();
-
-    // Success animation on button
-    if (saveBtn) {
-      saveBtn.style.background = '#2ecc71';
-      saveBtn.style.borderColor = '#2ecc71';
-      saveBtn.style.color = '#111116';
-      saveBtn.innerHTML = '<i class="fa-solid fa-check"></i> Saved';
-      
-      setTimeout(() => {
-        saveBtn.disabled = false;
-        saveBtn.style.background = '';
-        saveBtn.style.borderColor = '';
-        saveBtn.style.color = '';
-        saveBtn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Save changes';
-      }, 1500);
-    }
-
-  } catch (err) {
-    console.error('[Alt History] Save failed:', err);
-    alert('Failed to save alt history edits. See console for details.');
-    if (saveBtn) {
-      saveBtn.disabled = false;
-      saveBtn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Save changes';
-    }
-  }
-}
-
-/**
- * Re-calculate line datasets and draw the Points Tracker chart on canvas
- */
-function drawAltChampionshipChart(forceReset = false) {
-  if (!altSeasonData || !altStandings) return;
-
-  const chartCanvas = document.getElementById('althistory-championship-chart');
-  const legendEl = document.getElementById('althistory-chart-legend');
-  if (!chartCanvas || !legendEl) return;
-
-  const presetCount = parseInt($('#alt-chart-drivers-count')?.value || '5', 10);
-  const standings = altStandings;
-
-  // Initialize selected elements if empty
-  const needsReset = forceReset || !chartUserEdited || chartSelectedDrivers.size === 0 || chartSelectedConstructors.size === 0;
-  if (needsReset) {
-    chartUserEdited = false;
-    chartSelectedDrivers.clear();
-    chartSelectedConstructors.clear();
-    
-    standings.drivers.slice(0, presetCount).forEach(d => chartSelectedDrivers.add(d.name_acronym));
-    standings.constructors.slice(0, presetCount).forEach(c => chartSelectedConstructors.add(c.team_name));
-  }
-
-  const allItems = chartActiveType === 'drivers' ? standings.drivers : standings.constructors;
-  const selectedSet = chartActiveType === 'drivers' ? chartSelectedDrivers : chartSelectedConstructors;
-
-  if (allItems.length === 0) {
-    chartCanvas.style.display = 'none';
-    legendEl.innerHTML = '<div style="color:var(--text-muted);font-size:0.85rem;">No sandbox points data computed</div>';
-    return;
-  }
-
-  chartCanvas.style.display = 'block';
-
-  // Gather completed meetings in chronological order
-  const meetingsMap = new Map();
-  for (const r of altSeasonData.races) {
-    if (!r.results || r.results.length === 0) continue;
-    if (!meetingsMap.has(r.meeting_key)) {
-      meetingsMap.set(r.meeting_key, {
-        meeting_key: r.meeting_key,
-        circuit_short_name: r.circuit_short_name,
-        date_end: r.date_end,
-      });
-    }
-    const m = meetingsMap.get(r.meeting_key);
-    if (new Date(r.date_end) > new Date(m.date_end)) {
-      m.date_end = r.date_end;
-    }
-  }
-  const sortedMeetings = Array.from(meetingsMap.values())
-    .sort((a, b) => new Date(a.date_end) - new Date(b.date_end));
-
-  // Filter to active items
-  const activeItems = allItems.filter(item => {
-    const id = chartActiveType === 'drivers' ? item.name_acronym : item.team_name;
-    return selectedSet.has(id);
-  });
-
-  const datasets = withTeammateDashes(activeItems.map(item => {
-    const label = chartActiveType === 'drivers' ? item.name_acronym : item.team_name;
-    return {
-      label: label,
-      data: item.pointsHistory || [],
-      shortLabel: label.slice(0, 3).toUpperCase(),
-      color: getTeamColor(item.team_colour),
-      alpha: 0.9,
-    };
-  }));
-
-  chartCanvas._chartData = { datasets, sortedMeetings, activeItems };
-
-  // Create/grab dynamic tooltip container inside parent element
-  let tooltip = chartCanvas.parentElement.querySelector('.chart-tooltip');
-  if (!tooltip) {
-    tooltip = document.createElement('div');
-    tooltip.className = 'chart-tooltip';
-    chartCanvas.parentElement.appendChild(tooltip);
-  }
-
-  function drawChartWithHover(hoverIndex) {
-    const data = chartCanvas._chartData;
-    if (!data) return;
-    requestAnimationFrame(() => {
-      drawLineChart(chartCanvas, data.datasets, {
-        xLabel: 'Race',
-        yLabel: 'Points',
-        lineWidth: 2.5,
-        showDots: true,
-        yMin: 0,
-        padLeft: CHART_PAD,
-        padRight: CHART_PAD,
-        endLabels: true,
-        hoveredIndex: hoverIndex,
-      });
-    });
-  }
-
-  drawChartWithHover(undefined);
-
-  // Attach hover listeners (once per canvas life)
-  if (!chartCanvas._hoverInitialized) {
-    chartCanvas._hoverInitialized = true;
-
-    const handleHover = (e) => {
-      const data = chartCanvas._chartData;
-      if (!data) return;
-
-      const rect = chartCanvas.getBoundingClientRect();
-      const clientX = e.clientX ?? e.touches?.[0]?.clientX;
-      const clientY = e.clientY ?? e.touches?.[0]?.clientY;
-      
-      const mouseX = clientX - rect.left;
-      const mouseY = clientY - rect.top;
-
-      const padLeft = CHART_PAD;
-      const padRight = CHART_PAD;
-      const plotW = rect.width - padLeft - padRight;
-      
-      if (mouseX >= padLeft && mouseX <= rect.width - padRight) {
-        const maxLen = data.sortedMeetings.length;
-        if (maxLen === 0) return;
-        const ratio = (mouseX - padLeft) / plotW;
-        let idx = Math.round(ratio * (maxLen - 1));
-        idx = Math.max(0, Math.min(maxLen - 1, idx));
-
-        drawChartWithHover(idx);
-
-        const meeting = data.sortedMeetings[idx];
-        const roundNumber = idx + 1;
-
-        const hoverItems = data.datasets.map(ds => {
-          const itemInfo = data.activeItems.find(ai => {
-            const id = chartActiveType === 'drivers' ? ai.name_acronym : ai.team_name;
-            return id === ds.label;
-          });
-          const displayName = chartActiveType === 'drivers'
-            ? (itemInfo?.full_name || ds.label)
-            : ds.label;
-
-          return {
-            label: ds.label,
-            displayName: displayName,
-            color: ds.color,
-            points: ds.data[idx] || 0
-          };
-        }).sort((a, b) => b.points - a.points);
-
-        let html = `<div class="chart-tooltip-header">Round ${roundNumber}: ${meeting.circuit_short_name} GP</div>`;
-        hoverItems.forEach(hi => {
-          html += `
-            <div class="chart-tooltip-row">
-              <span class="chart-tooltip-driver">
-                <span class="chart-tooltip-color-dot" style="background:${hi.color}"></span>
-                <span>${hi.displayName}</span>
-              </span>
-              <span class="chart-tooltip-value">${hi.points} pts</span>
-            </div>
-          `;
-        });
-
-        tooltip.innerHTML = html;
-        tooltip.classList.add('show');
-
-        const tooltipRect = tooltip.getBoundingClientRect();
-        const leftOffset = mouseX + 15;
-        const rightEdge = leftOffset + tooltipRect.width;
-
-        if (rightEdge > rect.width) {
-          tooltip.style.left = `${mouseX - tooltipRect.width - 15}px`;
-        } else {
-          tooltip.style.left = `${leftOffset}px`;
-        }
-        tooltip.style.top = `${Math.max(10, Math.min(rect.height - tooltipRect.height - 10, mouseY - tooltipRect.height / 2))}px`;
-      } else {
-        clearHover();
-      }
-    };
-
-    const clearHover = () => {
-      drawChartWithHover(undefined);
-      tooltip.classList.remove('show');
-    };
-
-    chartCanvas.addEventListener('mousemove', handleHover);
-    chartCanvas.addEventListener('mouseleave', clearHover);
-    chartCanvas.addEventListener('touchstart', handleHover, { passive: true });
-    chartCanvas.addEventListener('touchmove', handleHover, { passive: true });
-    chartCanvas.addEventListener('touchend', clearHover);
-  }
-
-  // Drivers/Constructors chart type selector
-  const driversToggle = document.getElementById('alt-chart-toggle-drivers');
-  const constructorsToggle = document.getElementById('alt-chart-toggle-constructors');
-
-  if (driversToggle && constructorsToggle && !chartTogglesInitialized) {
-    chartTogglesInitialized = true;
-
-    driversToggle.addEventListener('click', () => {
-      if (chartActiveType === 'drivers') return;
-      chartActiveType = 'drivers';
-      driversToggle.classList.add('active');
-      constructorsToggle.classList.remove('active');
-      drawAltChampionshipChart(true);
-    });
-
-    constructorsToggle.addEventListener('click', () => {
-      if (chartActiveType === 'constructors') return;
-      chartActiveType = 'constructors';
-      constructorsToggle.classList.add('active');
-      driversToggle.classList.remove('active');
-      drawAltChampionshipChart(true);
-    });
-  }
-
-  // Display active class on chart toggles
-  if (driversToggle && constructorsToggle) {
-    if (chartActiveType === 'drivers') {
-      driversToggle.classList.add('active');
-      constructorsToggle.classList.remove('active');
-    } else {
-      constructorsToggle.classList.add('active');
-      driversToggle.classList.remove('active');
-    }
-  }
-
-  // Render legend selector chips
-  legendEl.innerHTML = allItems.map(item => {
-    const id = chartActiveType === 'drivers' ? item.name_acronym : item.team_name;
-    const color = getTeamColor(item.team_colour);
-    const isActive = selectedSet.has(id);
-    const activeClass = isActive ? 'active' : '';
-
-    return `
-      <button class="chart-legend-chip ${activeClass}" data-id="${id}">
-        <span class="color-dot" style="background:${isActive ? color : 'transparent'}; border-color:${color}"></span>
-        <span>${id}</span>
-      </button>
-    `;
+const newSeed = () => 1 + Math.floor(Math.random() * 1e6);
+const winnerOf = s => { const e = s?.entries[0]; return e && !s.cancelled && (e.status === 'FINISHED' || e.classified) ? e.id : null; };
+
+function renderStrip() {
+  const open = ui.panel === 'race' ? base.sessions.find(s => s.key === ui.session)?.round : null;
+  const strip = $('#wi-strip');
+  const scroll = strip.scrollLeft;
+  strip.innerHTML = base.rounds.map(r => {
+    const key = r.race || r.sprint;
+    const s = result.byKey.get(key);
+    const winner = winnerOf(s);
+    const realWinner = winnerOf(real.byKey.get(key));
+    const isEdited = Boolean(scenario().races[r.race] || scenario().races[r.sprint]);
+    const isChanged = winner !== realWinner;
+    const state = s.cancelled ? 'cancelled' : (winner ? `won by ${nameOf(winner)}${isChanged && realWinner ? `, really ${nameOf(realWinner)}` : ''}` : 'not run yet');
+    const team = winner && s.entries[0].team;
+    return `<button type="button" class="wi-round${isChanged ? ' is-changed' : ''}${s.cancelled ? ' is-off' : ''}${s.isSimulated ? ' is-sim' : ''}"
+      style="--team:${team ? colourOf(team) : 'var(--line)'}" data-act="round" data-v="${r.round}" data-f="round-${r.round}"
+      aria-pressed="${open === r.round}" aria-label="Round ${r.round}, ${esc(r.name)}, ${esc(state)}${isEdited ? ', edited by you' : ''}" title="${esc(r.name)}: ${esc(state)}">
+      <span class="wi-round-no">${r.round}${isEdited ? '<i class="ic ic-edit" aria-hidden="true"></i>' : ''}</span>
+      <span class="wi-round-win">${s.cancelled ? '—' : esc(winner || '·')}</span>
+      <span class="wi-round-name">${esc(r.name)}</span>
+    </button>`;
   }).join('');
+  strip.scrollLeft = scroll;
+}
 
-  legendEl.querySelectorAll('.chart-legend-chip').forEach(chip => {
-    chip.addEventListener('click', () => {
-      const id = chip.dataset.id;
-      chartUserEdited = true;
-      if (selectedSet.has(id)) {
-        if (selectedSet.size > 1) {
-          selectedSet.delete(id);
-        } else {
-          return;
-        }
-      } else {
-        selectedSet.add(id);
-      }
-      drawAltChampionshipChart(false);
-    });
+// ── Left: what to change ──
+
+function renderPanel() {
+  const { changes, races, rules, sim } = scenario();
+  const count = n => (n ? ` <b>${n}</b>` : '');
+  $('#wi-panel-tabs').innerHTML = segmented('panel', [
+    ['season', `Season${count(changes.length + (sim.mode !== 'off' ? 1 : 0))}`],
+    ['race', `Single race${count(Object.keys(races).length)}`],
+    ['rules', `Rules${rulesDiffer(rules, base.year) ? ' <b>•</b>' : ''}`]
+  ], ui.panel, 'What to change');
+  $('#wi-panel').innerHTML = { season: seasonPanel, race: racePanel, rules: rulesPanel }[ui.panel]();
+}
+
+const driverOptions = () => [...real.drivers.map(d => d.id), ...[...base.drivers.keys()].filter(id => !real.drivers.some(d => d.id === id))].map(id => [`d:${id}`, nameOf(id)]);
+const teamOptions = () => real.teams.map(t => [`t:${t.id}`, t.name]);
+
+function targetSelect(f, change, field, { teams = true, all = false } = {}) {
+  const group = (label, list) => `<optgroup label="${label}">${list.map(([v, l]) => option(v, l, change[field])).join('')}</optgroup>`;
+  return `<select class="wi-select" data-f="${f}-${field}" aria-label="Who">
+    ${all ? option('all', 'Everyone', change[field]) : ''}${group('Drivers', driverOptions())}${teams ? group('Teams', teamOptions()) : ''}</select>`;
+}
+
+function newChange(type) {
+  const [first, second] = real.drivers;
+  const change = { type, target: first ? `d:${first.id}` : '', other: second ? `d:${second.id}` : '', keep: 'car', amount: 1, from: 1, to: LAST, off: false };
+  if (type === 'ahead') [change.target, change.other] = [change.other, change.target];
+  if (type === 'shift' && second) change.target = `d:${second.id}`;
+  if (type === 'nodnf') change.target = 'all';
+  if (type === 'points') change.amount = -25;
+  if (type === 'cancel') change.from = Math.max(1, base.rounds.length - 2);
+  return change;
+}
+
+const CHANGE_LABELS = {
+  out: ['sitout', 'Miss races', 'A driver or team sits out'],
+  swap: ['swap', 'Swap cars', 'Two drivers trade seats'],
+  shift: ['updown', 'Faster or slower', 'Gain or lose places each race'],
+  ahead: ['compare', 'Team orders', 'One driver always lets another by'],
+  nodnf: ['wrench', 'No retirements', 'Broken cars finish after all'],
+  grid: ['list', 'Grid order', 'Qualifying decides the race'],
+  cancel: ['ban', 'Cancel races', 'Take rounds off the calendar'],
+  points: ['gavel', 'Points penalty', 'Add or remove points']
+};
+
+function changeCard(c, i) {
+  const f = `c${i}`;
+  const sentence = {
+    out: () => `${targetSelect(f, c, 'target')} <span>does not race</span>`,
+    swap: () => `${targetSelect(f, c, 'target', { teams: false })} <span>and</span> ${targetSelect(f, c, 'other', { teams: false })} <span>swap cars. Results follow</span>
+      ${select(`${f}-keep`, 'Results follow', [['car', 'the car'], ['driver', 'the driver']], c.keep)}`,
+    ahead: () => `${targetSelect(f, c, 'target', { teams: false })} <span>always finishes ahead of</span> ${targetSelect(f, c, 'other', { teams: false })}`,
+    shift: () => `${targetSelect(f, c, 'target')} <span>finishes</span> ${select(`${f}-amount`, 'Places', [10, 5, 4, 3, 2, 1, -1, -2, -3, -4, -5, -10].map(n => [n, `${plural(Math.abs(n), 'place')} ${n > 0 ? 'higher' : 'lower'}`]), c.amount)}`,
+    nodnf: () => `${targetSelect(f, c, 'target', { all: true })} <span>never retires; stopped cars finish where they ${base.hasGrids ? 'started' : 'usually do'}</span>`,
+    grid: () => '<span>Races finish in qualifying order</span>',
+    cancel: () => '<span>These rounds are cancelled</span>',
+    points: () => `${targetSelect(f, c, 'target')} <span>gets</span> <input class="wi-number" type="number" step="1" min="-500" max="500" data-f="${f}-amount" value="${c.amount}" aria-label="Points, negative to remove"> <span>points</span>`
+  }[c.type]();
+  const rounds = base.rounds.map(r => [r.round, `${r.round} ${r.name}`]);
+  const range = c.type === 'points' ? '' : `<div class="wi-range"><span>Rounds</span>
+    ${select(`${f}-from`, 'From round', rounds, Math.min(c.from, base.rounds.length))} <span>to</span>
+    ${select(`${f}-to`, 'To round', rounds.map(([v, l], n) => [n === rounds.length - 1 ? LAST : v, l]), c.to >= base.rounds.length ? LAST : c.to)}</div>`;
+  return `<li class="wi-change${c.off ? ' is-off' : ''}">
+    <div class="wi-sentence">${sentence}</div>${range}
+    <div class="wi-change-actions">
+      <button type="button" class="wi-link" data-act="toggle-change" data-v="${i}" data-f="${f}-off">${c.off ? 'Turn on' : 'Turn off'}</button>
+      <button type="button" class="wi-link" data-act="remove-change" data-v="${i}">Remove</button>
+    </div></li>`;
+}
+
+function seasonPanel() {
+  const { changes, sim } = scenario();
+  const isRunning = !base.isComplete;
+  return `
+    ${changes.length ? `<ol class="wi-changes">${changes.map(changeCard).join('')}</ol>${changes.length > 1 ? '<p class="wi-note">Applied from top to bottom.</p>' : ''}` : ''}
+    <h4>${changes.length ? 'Add another change' : 'Add a change'}</h4>
+    <div class="wi-add">${Object.entries(CHANGE_LABELS).filter(([type]) => type !== 'grid' || base.hasGrids).map(([type, [icon, title, text]]) =>
+    `<button type="button" data-act="add-change" data-v="${type}" data-f="add-${type}"><i class="ic ic-${icon}" aria-hidden="true"></i><span><strong>${title}</strong><small>${text}</small></span></button>`).join('')}</div>
+    <h4>${isRunning ? 'Play the remaining races' : 'Replay part of the season'}</h4>
+    <div class="wi-field"><label for="wi-sim-mode">How</label>
+      ${select('sim-mode', 'How to simulate', [['off', isRunning ? 'Leave them open' : 'Keep the real results'], ['random', 'Random, based on form'], ['form', 'Everyone finishes on form'], ['repeat', 'Repeat the last race']], sim.mode, 'id="wi-sim-mode"')}</div>
+    ${sim.mode === 'off' ? '' : `
+      <div class="wi-field"><label for="wi-sim-from">From</label>
+        ${select('sim-from', 'From round', base.rounds.map(r => [r.round, `Round ${r.round}, ${r.name}`]), Math.min(sim.from, base.rounds.length), 'id="wi-sim-from"')}</div>
+      ${sim.mode !== 'random' ? '' : `
+        <div class="wi-field"><label for="wi-sim-chaos">Surprises</label>
+          ${select('sim-chaos', 'How many surprises', [[1, 'Few'], [2, 'Some'], [3, 'Many']], sim.chaos, 'id="wi-sim-chaos"')}</div>
+        ${button('reroll', '<i class="ic ic-dice" aria-hidden="true"></i> Roll again', 'wi-btn wi-primary')}`}
+      <p class="wi-note">Form comes from the races before that round${sim.from <= 1 ? ' (here: the whole season)' : ''}. Races you edited yourself stay as they are.</p>`}`;
+}
+
+function racePanel() {
+  const session = base.sessions.find(s => s.key === ui.session);
+  if (!session) return '<p class="wi-empty">Pick a round in the strip above to change its result.</p>';
+  const round = base.rounds[session.round - 1];
+  const now = result.byKey.get(session.key);
+  const own = scenario().races[session.key];
+  const order = now.start.order;
+  const finalById = new Map(now.entries.map((e, i) => [e.id, { ...e, place: i + 1 }]));
+  const isMoved = order.length && order.map(e => e.id).join() !== now.entries.map(e => e.id).join();
+  const absent = [...base.drivers.keys()].filter(id => !order.some(e => e.id === id));
+  const extra = ui.extraSessions.get(session.meeting) || [];
+
+  const fill = select('race-fill', 'Set the order from', [
+    ['', 'Set the order from…'],
+    ...(session.hasRun ? [['real', 'Real result']] : []),
+    ...(session.grid.length ? [['grid', 'Starting order']] : []),
+    ['previous', 'Previous race'],
+    ...(order.length ? [['reverse', 'Upside down'], ['shuffle', 'Shuffle']] : []),
+    ...extra.map(s => [`s:${s.session_key}`, s.session_name])
+  ], '');
+
+  return `
+    <div class="wi-race-head">
+      <button type="button" class="wi-icon" data-act="step" data-v="-1" data-f="step-prev" aria-label="Previous round" ${session.round === 1 ? 'disabled' : ''}><i class="ic ic-prev" aria-hidden="true"></i></button>
+      <h4>Round ${session.round}, ${esc(session.name)}</h4>
+      <button type="button" class="wi-icon" data-act="step" data-v="1" data-f="step-next" aria-label="Next round" ${session.round === base.rounds.length ? 'disabled' : ''}><i class="ic ic-next" aria-hidden="true"></i></button>
+    </div>
+    ${round.sprint && round.race ? segmented('session', [[round.race, 'Grand Prix'], [round.sprint, 'Sprint']], session.key, 'Session') : ''}
+    <div class="wi-race-tools">
+      ${fill}
+      ${select('race-weight', 'Points for this race', RACE_WEIGHTS.map(w => [w, w === 1 ? 'Normal points' : `${w === 0.5 ? 'Half' : `${w}×`} points`]), now.weight)}
+      ${session.isSprint || !order.length ? '' : select('race-fastest', 'Fastest lap', [['', 'No fastest lap'], ...order.map(e => [e.id, `Fastest lap: ${shortName(e.id)}`])], now.start.fastest || '')}
+      <label class="wi-check"><input type="checkbox" data-f="race-cancelled" ${own?.cancelled ? 'checked' : ''}> Cancelled</label>
+    </div>
+    ${order.length ? `
+      <ol class="wi-order" id="wi-order">${order.map((e, i) => {
+    const final = finalById.get(e.id);
+    const team = final?.team || base.drivers.get(e.id)?.team;
+    return `<li class="wi-car${e.status === 'FINISHED' || e.classified ? '' : ' is-out'}" data-i="${i}" style="--team:${colourOf(team)}">
+          <span class="wi-grip" aria-hidden="true"><i class="ic ic-grip" aria-hidden="true"></i></span>
+          <span class="wi-pos">${i + 1}</span>
+          <span class="wi-who"><span class="wi-first">${esc(nameOf(e.id).slice(0, -shortName(e.id).length))}</span><strong>${esc(shortName(e.id))}</strong></span>
+          <span class="wi-pts" title="Points in your version">${now.cancelled || !final ? '–' : final.points}</span>
+          <select class="wi-select wi-status" data-f="status-${i}" aria-label="Result of ${esc(nameOf(e.id))}">${STATUSES.map(s => option(s, { FINISHED: 'Finished', DNF: 'Retired', DNS: 'No start', DSQ: 'Disqualified' }[s], e.status)).join('')}</select>
+          <span class="wi-steps">
+            <button type="button" data-act="up" data-v="${i}" data-f="up-${i}" aria-label="Move ${esc(nameOf(e.id))} up" ${i === 0 ? 'disabled' : ''}><i class="ic ic-chevup" aria-hidden="true"></i></button>
+            <button type="button" data-act="down" data-v="${i}" data-f="down-${i}" aria-label="Move ${esc(nameOf(e.id))} down" ${i === order.length - 1 ? 'disabled' : ''}><i class="ic ic-chevdown" aria-hidden="true"></i></button>
+          </span></li>`;
+  }).join('')}</ol>
+      ${isMoved ? '<p class="wi-note">Your season changes alter this order further. The points shown include them.</p>' : ''}
+      ${absent.length ? select('race-add', 'Add a driver', [['', 'Add a driver…'], ...absent.map(id => [id, nameOf(id)])], '') : ''}`
+    : '<p class="wi-empty">This race has not been run yet. Set the order from another race, or play the remaining races under Season.</p>'}
+    ${own ? button('race-reset', 'Undo changes to this session') : ''}`;
+}
+
+function rulesPanel() {
+  const { rules } = scenario();
+  const field = (id, label, control) => `<div class="wi-field"><label for="wi-${id}">${label}</label>${control}</div>`;
+  const pick = (id, label, options) => field(id, label, select(id, label, options, rules[id.slice(5)], `id="wi-${id}"`));
+  const presetNames = { modern: 'Since 2010', classic: '2003 to 2009', retro: '1991 to 2002', sixties: '1961 to 1990', fifties: '1950s', everyone: 'Top 20 score', winner: 'Only the winner' };
+  return `
+    ${pick('rule-decidedBy', 'Champion has', [['points', 'Most points'], ['wins', 'Most wins']])}
+    ${pick('rule-points', 'Race points', [...Object.entries(POINTS_PRESETS).map(([k, p]) => [k, `${presetNames[k]} (${p.slice(0, 3).join('-')}${p.length > 3 ? '…' : ''})`]), ['custom', 'My own']])}
+    ${rules.points === 'custom' ? `<div class="wi-custom">${Array.from({ length: CUSTOM_SLOTS }, (_, i) =>
+    `<label>P${i + 1}<input class="wi-number" type="number" min="0" max="1000" data-f="custom-${i}" value="${rules.custom[i] || 0}"></label>`).join('')}</div>` : ''}
+    ${pick('rule-sprint', 'Sprint points', [['modern', 'Top 8 (8-7-6…)'], ['original', 'Top 3 (3-2-1)'], ['gp', 'Same as a race'], ['none', 'None']])}
+    ${pick('rule-fastestLap', 'Fastest lap', [['off', 'No point'], ['top10', '1 point in the top 10'], ['any', '1 point for any finisher']])}
+    ${!base.hasGrids ? '' : pick('rule-pole', 'Pole position', [[0, 'No points'], [1, '1 point'], [2, '2 points'], [3, '3 points'], [5, '5 points']])}
+    ${pick('rule-bestResults', 'Results that count', [[0, 'All rounds'], ...Array.from({ length: Math.max(rules.bestResults, base.rounds.length - 1) }, (_, i) => i + 1).reverse().filter(n => n >= 3).map(n => [n, `Best ${n} per driver`])])}
+    ${pick('rule-teamCars', 'Teams score with', [['all', 'Every car'], ['best', 'Their best car']])}
+    ${field('rule-doubleFinal', 'Last race', select('rule-doubleFinal', 'Last race', [[0, 'Normal points'], [1, 'Double points']], rules.doubleFinal ? 1 : 0, 'id="wi-rule-doubleFinal"'))}
+    ${rulesDiffer(rules, base.year) ? button('rules-reset', `Back to the ${base.year} rules`) : `<p class="wi-note">These are the ${base.year} rules.</p>`}`;
+}
+
+// ── Right: what happens ──
+
+function renderResults() {
+  $('#wi-view-tabs').innerHTML = segmented('view', [['standings', 'Standings'], ['chart', 'Points chart'], ['finishes', 'Finishes'], ['odds', 'Title odds']], ui.view, 'Result view')
+    + segmented('table', [['drivers', 'Drivers'], ['teams', 'Teams']], ui.table, 'Drivers or teams');
+  const isChart = ui.view === 'chart';
+  $('#wi-chart').hidden = !isChart;
+  $('#wi-view').hidden = isChart;
+  if (isChart) drawChart();
+  else if (ui.view === 'finishes') renderFinishes();
+  else $('#wi-view').innerHTML = ui.view === 'odds' ? oddsView() : standingsView();
+}
+
+function standingsView() {
+  const isTeams = ui.table === 'teams';
+  const rows = result[ui.table];
+  const realRows = new Map(real[ui.table].map((r, i) => [r.id, { ...r, place: i + 1 }]));
+  const hasEdits = countEdits(scenario(), base.year) > 0;
+  if (!rows.length) return '<p class="wi-empty">Nobody has scored in this version.</p>';
+  const move = n => (n > 0 ? `<span class="wi-up" aria-label="up ${n}">▲${n}</span>` : n < 0 ? `<span class="wi-down" aria-label="down ${-n}">▼${-n}</span>` : '');
+  const gone = hasEdits ? [...realRows.values()].filter(r => !rows.some(x => x.id === r.id)) : [];
+  const theirs = official.drivers[0];
+  const isOfficialDifferent = theirs && real.drivers[0] && (theirs.name_acronym !== real.drivers[0].id || Math.abs(theirs.points - real.drivers[0].total) > 0.001);
+  return `<table class="wi-table">
+    <thead><tr><th>Pos</th>${hasEdits ? '<th><span class="wi-sr">Places gained</span></th>' : ''}<th>${isTeams ? 'Team' : 'Driver'}</th><th class="wi-wide">Wins</th><th class="wi-wide">Podiums</th><th>Points</th>${hasEdits ? '<th>Change</th>' : ''}</tr></thead>
+    <tbody>${rows.map((r, i) => {
+    const was = realRows.get(r.id);
+    const diff = Math.round((r.total - (was?.total || 0)) * 100) / 100;
+    return `<tr style="--team:${colourOf(r.team)}">
+        <td class="wi-place">${i + 1}</td>${hasEdits ? `<td class="wi-move">${was ? move(was.place - i - 1) : 'New'}</td>` : ''}
+        <td class="wi-cell-name"><strong>${esc(isTeams ? r.name : nameOf(r.id))}</strong>${isTeams ? '' : `<small>${esc(r.team)}</small>`}</td>
+        <td class="wi-wide">${r.wins}</td><td class="wi-wide">${r.podiums}</td><td class="wi-total">${r.total}</td>
+        ${hasEdits ? `<td class="${diff > 0 ? 'wi-up' : diff < 0 ? 'wi-down' : 'wi-same'}">${diff ? signed(diff) : '0'}</td>` : ''}</tr>`;
+  }).join('')}</tbody></table>
+  ${gone.length ? `<p class="wi-note">Not in this version: ${esc(gone.map(r => (isTeams ? r.name : nameOf(r.id))).join(', '))}.</p>` : ''}
+  ${isOfficialDifferent && !isTeams ? `<p class="wi-note">In ${base.year} only part of each driver's results counted, in a way this page does not fully copy. The official champion was ${esc(theirs.full_name)} with ${theirs.points} points; comparisons here use the sum shown without changes.</p>` : ''}`;
+}
+
+function renderFinishes() {
+  // Reuse the standings heatmap. Its row clicks open real-season profiles, so take only the markup.
+  const colour = team => base.teams.get(team);
+  const box = document.createElement('div');
+  renderFinishingHeatmap({
+    drivers: result.drivers.map(d => ({
+      name_acronym: d.id, full_name: nameOf(d.id), team_name: d.team, team_colour: colour(d.team),
+      allResults: d.results.map(r => ({ position: r.position, status: r.status, isSprint: r.isSprint, team_name: r.team }))
+    })),
+    constructors: result.teams.map(t => ({ team_name: t.id, team_colour: colour(t.id) }))
+  }, box, ui.table === 'teams' ? 'constructors' : 'drivers');
+  $('#wi-view').innerHTML = box.innerHTML;
+}
+
+function oddsView() {
+  const start = scenario().sim.mode === 'off' ? defaultSimStart() : Math.min(scenario().sim.from, base.rounds.length);
+  const intro = `<p class="wi-odds-intro">Plays the season from round ${start} on 1,000 times, with your changes and rules, and counts who wins the title. You can set the starting round under Season.</p>`;
+  if (!odds) return `${intro}${button('odds', 'Run 1,000 seasons', 'wi-btn wi-primary', base.lastRun ? '' : 'disabled')}`;
+  if (odds.progress !== undefined) return `${intro}<progress class="wi-progress" max="1" value="${odds.progress}">${Math.round(odds.progress * 100)}%</progress>`;
+  const rows = odds[ui.table];
+  return `${intro}<ul class="wi-odds">${rows.map(({ id, share }) => {
+    const team = ui.table === 'teams' ? id : base.drivers.get(id)?.team;
+    return `<li style="--team:${colourOf(team)};--share:${share}"><strong>${esc(ui.table === 'teams' ? id : nameOf(id))}</strong><span class="wi-bar"></span><b>${share < 0.01 ? '&lt;1' : Math.round(share * 100)}%</b></li>`;
+  }).join('')}</ul><p class="wi-note">Based only on finishing positions and retirements, so treat it as a rough guess.</p>`;
+}
+
+async function startOdds() {
+  const run = ++oddsRun;
+  const playing = scenario();
+  const sim = playing.sim.mode === 'off' ? { ...playing.sim, from: defaultSimStart() } : playing.sim;
+  odds = { progress: 0 };
+  renderResults();
+  const outcome = await runTitleOdds(base, { ...structuredClone(playing), sim }, {
+    onProgress: p => {
+      if (run !== oddsRun) return;
+      const bar = $('#wi-view .wi-progress');
+      if (bar) bar.value = p;
+      odds = { progress: p };
+    },
+    isCancelled: () => run !== oddsRun
   });
+  if (!outcome || run !== oddsRun) return;
+  odds = outcome;
+  if (ui.view === 'odds') renderResults();
+}
 
-  // Count dropdown listener
-  const countSelect = $('#alt-chart-drivers-count');
-  if (countSelect && !countSelect._listenerAdded) {
-    countSelect._listenerAdded = true;
-    countSelect.addEventListener('change', () => {
-      drawAltChampionshipChart(true);
-    });
+// ── Chart ──
+
+function drawChart() {
+  const isTeams = ui.table === 'teams';
+  const source = ui.chart === 'real' ? real : result;
+  const rows = source[ui.table];
+  // Until the user picks lines, follow the leaders
+  const picked = ui.picked?.table === ui.table ? ui.picked.ids : new Set(result[ui.table].slice(0, 5).map(r => r.id));
+  $('#wi-chart-tools').innerHTML = segmented('chart', [['yours', 'Your version'], ['real', 'Real season']], ui.chart, 'Which season');
+  $('#wi-legend').innerHTML = result[ui.table].map(r => `<button type="button" class="wi-line" style="--team:${colourOf(r.team)}" data-act="line" data-v="${esc(r.id)}" data-f="line-${esc(r.id)}"
+    aria-pressed="${picked.has(r.id)}" title="${esc(isTeams ? r.name : nameOf(r.id))}">${esc(isTeams ? r.name : r.id)}</button>`).join('');
+
+  const canvas = $('#wi-canvas');
+  const active = rows.filter(r => picked.has(r.id));
+  const datasets = withTeammateDashes(active.map(r => ({
+    label: isTeams ? r.name : nameOf(r.id), shortLabel: r.id.slice(0, 3).toUpperCase(), data: r.history, color: colourOf(r.team), alpha: 0.95
+  })));
+  canvas._whatif = { datasets, rounds: source.heldRounds };
+  paintChart(canvas);
+}
+
+function paintChart(canvas, hoveredIndex) {
+  const { datasets, rounds } = canvas._whatif;
+  const highest = Math.max(25, ...datasets.flatMap(d => d.data));
+  drawLineChart(canvas, datasets, {
+    xLabel: 'Round', xLabels: rounds, lineWidth: 2.5, showDots: true,
+    // Point penalties can push a total below zero
+    yMin: Math.min(0, ...datasets.flatMap(d => d.data)),
+    yMax: Math.ceil(highest / 50) * 50,
+    padLeft: CHART_PAD, padRight: CHART_PAD, endLabels: true, hoveredIndex
+  });
+}
+
+function hoverChart(event) {
+  const canvas = $('#wi-canvas');
+  const tip = $('#wi-tip');
+  const data = canvas._whatif;
+  if (!data?.rounds.length) return;
+  const rect = canvas.getBoundingClientRect();
+  const x = event.clientX - rect.left;
+  const ratio = (x - CHART_PAD) / (rect.width - 2 * CHART_PAD);
+  if (event.type === 'pointerleave' || ratio < -0.02 || ratio > 1.02) {
+    tip.classList.remove('show');
+    paintChart(canvas);
+    return;
   }
+  const i = Math.max(0, Math.min(data.rounds.length - 1, Math.round(ratio * (data.rounds.length - 1))));
+  paintChart(canvas, i);
+  const round = data.rounds[i];
+  tip.innerHTML = `<div class="chart-tooltip-header">Round ${round}: ${esc(base.rounds[round - 1]?.name)}</div>${[...data.datasets]
+    .sort((a, b) => (b.data[i] || 0) - (a.data[i] || 0)).map(d => `<div class="chart-tooltip-row"><span class="chart-tooltip-driver">
+      <span class="chart-tooltip-color-dot" style="background:${d.color}"></span><span>${esc(d.label)}</span></span><span class="chart-tooltip-value">${d.data[i] || 0}</span></div>`).join('')}`;
+  tip.classList.add('show');
+  const width = tip.offsetWidth;
+  tip.style.left = `${x + 15 + width > rect.width ? Math.max(0, x - width - 15) : x + 15}px`;
+  tip.style.top = '10px';
+}
+
+// ── Editing one race ──
+
+function raceEdit(s, key = ui.session) {
+  s.races[key] ||= { order: null, fastest: undefined, cancelled: false, weight: 1 };
+  return s.races[key];
+}
+
+/** Start from the order on screen, then let `change` rearrange it. */
+function editOrder(change) {
+  const { start } = result.byKey.get(ui.session);
+  edit(s => {
+    const race = raceEdit(s);
+    const order = start.order.map(e => ({ ...e }));
+    race.order = change(order) || order;
+    if (race.fastest === undefined) race.fastest = start.fastest;
+    if (race.fastest && !race.order.some(e => e.id === race.fastest)) race.fastest = null;
+  });
+}
+
+function moveCar(from, to) {
+  if (from === to) return;
+  editOrder(order => {
+    const [car] = order.splice(from, 1);
+    order.splice(to, 0, car);
+    // Dragging a stopped car in between finishers means: it finished there
+    const isIn = e => e && (e.status === 'FINISHED' || e.classified);
+    if (!isIn(car) && isIn(order[to + 1])) car.status = 'FINISHED';
+    // Finishers always come before the rest
+    order.sort((a, b) => Number(!isIn(a)) - Number(!isIn(b)));
+  });
+}
+
+async function fillRace(source) {
+  const session = base.sessions.find(s => s.key === ui.session);
+  const toEntries = ids => ids.map(id => ({ id, status: 'FINISHED' }));
+  if (source === 'real') {
+    edit(s => { Object.assign(raceEdit(s), { order: realOrder(session), fastest: session.fastest }); });
+  } else if (source === 'grid') {
+    const { start } = result.byKey.get(session.key);
+    editOrder(() => [...toEntries(session.grid), ...start.order.filter(e => !session.grid.includes(e.id)).map(e => ({ ...e, status: 'DNS', classified: undefined }))]);
+  } else if (source === 'reverse' || source === 'shuffle') {
+    editOrder(order => {
+      const cars = order.map(e => ({ id: e.id, status: 'FINISHED' })).reverse();
+      if (source === 'shuffle') {
+        for (let i = cars.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [cars[i], cars[j]] = [cars[j], cars[i]];
+        }
+      }
+      return cars;
+    });
+  } else if (source === 'previous') {
+    const others = result.sessions.filter(s => s.start.order.length && s.key !== session.key && s.isSprint === session.isSprint);
+    const from = others.filter(s => s.round < session.round).pop() || others[0]
+      || result.sessions.filter(s => s.start.order.length && s.key !== session.key && s.round <= session.round).pop();
+    if (from) edit(s => { Object.assign(raceEdit(s), { order: from.start.order.map(e => ({ ...e })), fastest: from.start.fastest }); });
+  } else if (source.startsWith('s:')) {
+    const key = session.key;
+    const other = ui.extraSessions.get(session.meeting)?.find(s => `s:${s.session_key}` === source);
+    const wantedYear = year;
+    const numbers = other ? await fetchClassification(other) : [];
+    if (year !== wantedYear || ui.session !== key) return; // the user moved on
+    const ids = numbers.map(n => base.idByNumber.get(n)).filter(id => base.drivers.has(id));
+    if (ids.length) editOrder(() => toEntries([...new Set(ids)]));
+    else showNote('That session has no usable results.');
+  }
+}
+
+function showNote(text) {
+  const note = document.createElement('p');
+  note.className = 'wi-note';
+  note.setAttribute('role', 'status');
+  note.textContent = text;
+  $('#wi-panel').append(note);
+}
+
+/** Car numbers of any session, best first. Practice has no result, so use the fastest laps. */
+async function fetchClassification(session) {
+  if (!/practice/i.test(session.session_name)) {
+    const order = await getFinishingOrder(session.session_key).catch(() => []);
+    if (order?.length) return order.map(o => o.driver_number);
+  }
+  const [laps, drivers] = await Promise.all([
+    getLaps({ session_key: session.session_key }).catch(() => []),
+    getSessionDrivers(session.session_key).catch(() => [])
+  ]);
+  const best = new Map();
+  for (const lap of laps) {
+    if (lap.lap_duration > 0 && !(best.get(lap.driver_number) <= lap.lap_duration)) best.set(lap.driver_number, lap.lap_duration);
+  }
+  if (!best.size) return [];
+  const ranked = [...best].sort((a, b) => a[1] - b[1]).map(([n]) => n);
+  return [...ranked, ...drivers.map(d => d.driver_number).filter(n => !best.has(n))];
+}
+
+/** Practice and qualifying of the weekend can be copied too. Loaded when the race is opened. */
+async function loadExtraSessions(session) {
+  if (base.year < 2023 || ui.extraSessions.has(session.meeting)) return;
+  const map = ui.extraSessions;
+  map.set(session.meeting, []);
+  const all = await getMeetingSessions(session.meeting).catch(() => []);
+  const list = all.filter(s => /practice|qualifying|shootout/i.test(s.session_name || '') && isPast(s.date_end) && !s.is_cancelled);
+  map.set(session.meeting, list);
+  if (list.length && ui.extraSessions === map && ui.panel === 'race' && ui.session === session.key && !$('#wi-panel').contains(document.activeElement)) renderPanel();
+}
+
+function openRound(round) {
+  const r = base.rounds[round - 1];
+  if (!r) return;
+  ui.panel = 'race';
+  ui.session = r.race || r.sprint;
+  render();
+  loadExtraSessions(base.sessions.find(s => s.key === ui.session));
+}
+
+// ── Input ──
+
+const ACTIONS = {
+  undo: () => timeTravel(undoStack, redoStack),
+  redo: () => timeTravel(redoStack, undoStack),
+  reset: () => edit(s => Object.assign(s, createScenario(base.year))),
+  new: () => addVersion(false),
+  copy: () => addVersion(true),
+  delete: () => {
+    if (!confirm(`Delete "${version().name}"? This cannot be undone.`)) return;
+    store.versions = store.versions.filter(v => v !== version());
+    switchVersion(store.versions[0].id);
+  },
+  idea: v => {
+    const apply = ideas()[v]?.[1];
+    ui.panel = 'season';
+    if (apply) edit(apply);
+  },
+  round: v => openRound(Number(v)),
+  step: v => openRound(base.sessions.find(s => s.key === ui.session).round + Number(v)),
+  session: v => { ui.session = v; render(); },
+  panel: v => {
+    if (v === 'race' && !ui.session) openRound(Math.max(1, base.lastRun));
+    else { ui.panel = v; render(); }
+  },
+  view: v => { ui.view = v; renderResults(); },
+  table: v => { ui.table = v; renderResults(); },
+  chart: v => { ui.chart = v; drawChart(); },
+  line: v => {
+    const ids = ui.picked?.table === ui.table ? ui.picked.ids : new Set(result[ui.table].slice(0, 5).map(r => r.id));
+    if (!ids.delete(v)) ids.add(v);
+    ui.picked = ids.size ? { table: ui.table, ids } : null;
+    drawChart();
+  },
+  odds: () => startOdds(),
+  'add-change': v => edit(s => s.changes.push(newChange(v))),
+  'remove-change': v => edit(s => s.changes.splice(Number(v), 1)),
+  'toggle-change': v => edit(s => { s.changes[v].off = !s.changes[v].off; }),
+  reroll: () => edit(s => { s.sim.seed = newSeed(); }),
+  up: v => moveCar(Number(v), Number(v) - 1),
+  down: v => moveCar(Number(v), Number(v) + 1),
+  'race-reset': () => edit(s => { delete s.races[ui.session]; }),
+  'rules-reset': () => edit(s => { s.rules = getEraRules(base.year); })
+};
+
+function onChange(field, el) {
+  const { value } = el;
+  const [head, tail] = [field.slice(0, field.indexOf('-')), field.slice(field.indexOf('-') + 1)];
+  const number = (min, max) => Math.min(max, Math.max(min, Math.round(Number(value)) || 0));
+
+  if (field === 'name') {
+    version().name = value.trim() || 'My version';
+    save();
+    renderHead();
+  } else if (field === 'version') {
+    if (value) switchVersion(value);
+  } else if (/^c\d+$/.test(head)) {
+    edit(s => {
+      const change = s.changes[head.slice(1)];
+      change[tail] = tail === 'amount' ? number(-500, 500) : (tail === 'from' || tail === 'to') ? Number(value) : value;
+      if (change.from > change.to) change[tail === 'from' ? 'to' : 'from'] = change[tail];
+    });
+  } else if (field === 'sim-mode') {
+    edit(s => {
+      if (s.sim.mode === 'off') Object.assign(s.sim, { from: defaultSimStart(), seed: newSeed() });
+      s.sim.mode = value;
+    });
+  } else if (head === 'sim') {
+    edit(s => { s.sim[tail] = Number(value); });
+  } else if (head === 'custom') {
+    edit(s => { s.rules.custom[tail] = number(0, 1000); });
+  } else if (head === 'rule') {
+    edit(s => {
+      // Start "My own" from whatever was in use
+      if (tail === 'points' && value === 'custom') s.rules.custom = Array.from({ length: CUSTOM_SLOTS }, (_, i) => POINTS_PRESETS[s.rules.points]?.[i] || 0);
+      s.rules[tail] = tail === 'doubleFinal' ? value === '1' : (tail === 'pole' || tail === 'bestResults') ? Number(value) : value;
+    });
+  } else if (head === 'status') {
+    editOrder(order => {
+      const [car] = order.splice(Number(tail), 1);
+      const isIn = e => e.status === 'FINISHED' || e.classified;
+      car.status = value;
+      delete car.classified;
+      const finishers = order.filter(isIn).length;
+      order.splice(value === 'FINISHED' ? Math.min(Number(tail), finishers) : finishers, 0, car);
+    });
+  } else if (field === 'race-fill') {
+    if (value) fillRace(value);
+  } else if (field === 'race-weight') {
+    edit(s => { raceEdit(s).weight = Number(value); });
+  } else if (field === 'race-cancelled') {
+    edit(s => { raceEdit(s).cancelled = el.checked; });
+  } else if (field === 'race-fastest') {
+    const { isSimulated } = result.byKey.get(ui.session);
+    if (isSimulated) editOrder(() => null); // pin the simulated race first, or the next roll moves it
+    edit(s => { raceEdit(s).fastest = value || null; });
+  } else if (field === 'race-add') {
+    if (value) editOrder(order => { order.splice(order.filter(e => e.status === 'FINISHED' || e.classified).length, 0, { id: value, status: 'FINISHED' }); });
+  }
+}
+
+/** Drag a car by its row. Pointer events cover mouse and touch; on touch only the grip drags, so the page still scrolls. */
+function startDrag(event) {
+  const row = event.target.closest('.wi-car');
+  if (!row || event.button || event.target.closest('select, button')) return;
+  if (event.pointerType !== 'mouse' && !event.target.closest('.wi-grip')) return;
+  event.preventDefault();
+  const list = row.parentElement;
+  const rows = [...list.children];
+  const from = rows.indexOf(row);
+  const tops = rows.map(r => r.getBoundingClientRect().top + window.scrollY);
+  const height = row.offsetHeight + (tops[1] - tops[0] - rows[0].offsetHeight || 0);
+  const startY = event.pageY;
+  let to = from;
+  list.classList.add('is-dragging');
+  row.classList.add('is-held');
+
+  const move = e => {
+    if (e.clientY < 90) window.scrollBy(0, -12);
+    else if (e.clientY > window.innerHeight - 90) window.scrollBy(0, 12);
+    const delta = e.pageY - startY;
+    to = Math.max(0, Math.min(rows.length - 1, from + Math.round(delta / height)));
+    row.style.transform = `translateY(${delta}px)`;
+    rows.forEach((r, i) => {
+      if (r === row) return;
+      const shift = i > from && i <= to ? -height : (i < from && i >= to ? height : 0);
+      r.style.transform = shift ? `translateY(${shift}px)` : '';
+    });
+  };
+  const end = e => {
+    document.removeEventListener('pointermove', move);
+    document.removeEventListener('pointerup', end);
+    document.removeEventListener('pointercancel', end);
+    list.classList.remove('is-dragging');
+    row.classList.remove('is-held');
+    rows.forEach(r => { r.style.transform = ''; });
+    // A background refresh may have redrawn the list meanwhile
+    if (e.type === 'pointerup' && list.isConnected) moveCar(from, to);
+  };
+  document.addEventListener('pointermove', move);
+  document.addEventListener('pointerup', end);
+  document.addEventListener('pointercancel', end);
+}
+
+function bindEvents(root) {
+  if (root._bound) return;
+  root._bound = true;
+  const isReady = () => base && store && year !== null;
+  root.addEventListener('click', e => {
+    const el = e.target.closest('[data-act]');
+    if (el && !el.disabled && isReady()) ACTIONS[el.dataset.act]?.(el.dataset.v);
+  });
+  root.addEventListener('change', e => {
+    if (e.target.dataset.f && isReady()) onChange(e.target.dataset.f, e.target);
+  });
+  root.addEventListener('pointerdown', e => { if (isReady()) startDrag(e); });
+  const canvas = $('#wi-canvas');
+  for (const type of ['pointermove', 'pointerdown', 'pointerleave']) canvas.addEventListener(type, hoverChart);
 }

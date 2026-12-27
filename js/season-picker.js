@@ -65,7 +65,7 @@ export function openSeasonPickerModal(currentYear, availableYears, onYearSelect)
       // On mobile screens, hide the right icon to keep it clean
       btn.innerHTML = `
         <span>${decade}s</span>
-        <i class="fa-solid fa-chevron-right" style="font-size:0.74rem;opacity:0.6;"></i>
+        <i class="ic ic-next" style="font-size:0.74rem;opacity:0.6;" aria-hidden="true"></i>
       `;
       
       btn.addEventListener('click', () => {

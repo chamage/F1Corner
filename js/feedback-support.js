@@ -64,7 +64,7 @@ export function showSupportModal() {
     <button class="driver-modal-close" id="fbm-close" aria-label="Close">✕</button>
     <div style="padding: var(--space-2xl) var(--space-lg); text-align: center; font-family:'Archivo', sans-serif; position: relative; z-index: 5;">
       <div class="success-checkmark-circle" style="background: rgba(225, 6, 0, 0.08); border-color: var(--f1-red); color: var(--f1-red); margin: 0 auto 20px auto; box-shadow: 0 0 25px rgba(225, 6, 0, 0.15);">
-        <i class="fa-solid fa-mug-hot"></i>
+        <i class="ic ic-mug" aria-hidden="true"></i>
       </div>
       <h2 style="font-weight: 800; font-size: 1.6rem; color: var(--text-primary); margin-bottom: 12px;">Support PitCorner</h2>
       <p style="font-size: 0.88rem; color: var(--text-secondary); max-width: 420px; margin: 0 auto 16px auto; line-height: 1.6;">
@@ -74,7 +74,7 @@ export function showSupportModal() {
         No pressure at all — using the app and sharing it with fellow fans is more than enough. 🏁
       </p>
       <a href="https://ko-fi.com/professorstankleton" target="_blank" rel="noopener noreferrer" id="fbm-kofi-btn" class="feedback-submit-btn" style="display: inline-flex; align-items: center; gap: 8px; text-decoration: none; margin-top: 6px;">
-        <i class="fa-solid fa-mug-hot"></i> Buy Me a Coffee on Ko-fi
+        <i class="ic ic-mug" aria-hidden="true"></i> Buy Me a Coffee on Ko-fi
       </a>
     </div>
   `;
@@ -101,23 +101,23 @@ export function showFeedbackModal() {
     <button class="driver-modal-close" id="fbm-close" aria-label="Close">✕</button>
     <div style="padding: var(--space-xl) var(--space-lg); font-family:'Archivo', sans-serif; position: relative; z-index: 5;">
       <h2 style="font-weight: 800; font-size: 1.5rem; color: var(--text-primary); margin-bottom: 4px; display:flex; align-items:center; gap:8px;">
-        <i class="fa-solid fa-comments" style="color: var(--f1-red);"></i> Send Feedback
+        <i class="ic ic-chat" aria-hidden="true"></i> Send Feedback
       </h2>
       <p style="font-size: 0.82rem; color: var(--text-secondary); margin-bottom: 20px;">
-        Have a feature suggestion, caught a bug, or just want to tell us what you think? We'd love to hear from you!
+        Found a bug or missing something? Tell us.
       </p>
 
       <form id="feedback-form" class="feedback-form">
         <div class="feedback-group">
           <label class="feedback-label">Rating <span style="color:var(--f1-red);">*</span></label>
           <div class="rating-stars" id="feedback-stars">
-            <i class="fa-regular fa-star rating-star" data-rating="1"></i>
-            <i class="fa-regular fa-star rating-star" data-rating="2"></i>
-            <i class="fa-regular fa-star rating-star" data-rating="3"></i>
-            <i class="fa-regular fa-star rating-star" data-rating="4"></i>
-            <i class="fa-regular fa-star rating-star" data-rating="5"></i>
+            <i class="ic ic-star rating-star" data-rating="1"></i>
+            <i class="ic ic-star rating-star" data-rating="2"></i>
+            <i class="ic ic-star rating-star" data-rating="3"></i>
+            <i class="ic ic-star rating-star" data-rating="4"></i>
+            <i class="ic ic-star rating-star" data-rating="5"></i>
           </div>
-          <div id="fb-rating-error" style="color:var(--f1-red);font-size:0.75rem;margin-top:2px;display:none;font-weight:600;"><i class="fa-solid fa-circle-exclamation"></i> Please select a star rating.</div>
+          <div id="fb-rating-error" style="color:var(--f1-red);font-size:0.75rem;margin-top:2px;display:none;font-weight:600;"><i class="ic ic-alert" aria-hidden="true"></i> Please select a star rating.</div>
         </div>
 
         <div class="feedback-group">
@@ -126,31 +126,31 @@ export function showFeedbackModal() {
             <option value="">Select a category...</option>
             <option value="Bug">Bug Report</option>
             <option value="Feature">Feature Request</option>
-            <option value="UIUX">UI/UX Refinement</option>
-            <option value="Praise">General Praise</option>
+            <option value="UIUX">Design or usability</option>
+            <option value="Praise">Praise</option>
           </select>
         </div>
 
         <div class="feedback-group">
           <label class="feedback-label" for="fb-message">Message <span style="color:var(--f1-red);">*</span></label>
-          <textarea id="fb-message" maxlength="4000" class="feedback-textarea" placeholder="Tell us more details..." required></textarea>
+          <textarea id="fb-message" maxlength="4000" class="feedback-textarea" placeholder="What happened, or what would you like?" required></textarea>
         </div>
 
         <div class="feedback-group">
           <label class="feedback-label" for="fb-email">Email Address <span style="color:var(--text-muted);text-transform:none;font-size:0.74rem;font-weight:normal;">(Optional — for follow-ups)</span></label>
           <input type="email" id="fb-email" maxlength="254" class="feedback-input" placeholder="name@example.com">
-          <span style="display:block; font-size:0.74rem; color:var(--text-muted); margin-top:4px; line-height:1.3;"><i class="fa-solid fa-circle-info" style="color:var(--f1-red); margin-right:3px;"></i> We will only contact you about this feedback. Never shared or sold.</span>
+          <span style="display:block; font-size:0.74rem; color:var(--text-muted); margin-top:4px; line-height:1.3;"><i class="ic ic-info" style="color:var(--f1-red); margin-right:3px;" aria-hidden="true"></i> Only used to reply to this feedback.</span>
         </div>
 
         <div class="feedback-group" style="margin-top: 14px;">
           <label class="feedback-checkbox-label" style="display:flex; align-items:flex-start; gap:8px; font-size:0.78rem; color:var(--text-secondary); cursor:pointer; line-height:1.4; user-select:none;">
             <input type="checkbox" id="fb-privacy-consent" style="margin-top:2px; accent-color:var(--f1-red);" required>
-            <span>I agree to the <a href="#" id="fb-form-privacy-link" style="color:var(--f1-red); text-decoration:none; font-weight:600; border-bottom:1px dashed var(--f1-red); padding-bottom:1px;">Privacy Policy</a> and consent to securely sending this feedback.</span>
+            <span>I agree to the <a href="#" id="fb-form-privacy-link" style="color:var(--f1-red); text-decoration:none; font-weight:600; border-bottom:1px dashed var(--f1-red); padding-bottom:1px;">Privacy Policy</a> and to sending this feedback.</span>
           </label>
         </div>
 
         <button type="submit" class="feedback-submit-btn">
-          <i class="fa-solid fa-paper-plane"></i> Submit Feedback
+          <i class="ic ic-send" aria-hidden="true"></i> Submit Feedback
         </button>
       </form>
     </div>
@@ -213,7 +213,7 @@ export function showFeedbackModal() {
     const submitBtn = form.querySelector('.feedback-submit-btn');
     const originalBtnHtml = submitBtn.innerHTML;
     submitBtn.disabled = true;
-    submitBtn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin" style="margin-right: 6px;"></i>Sending...';
+    submitBtn.innerHTML = '<i class="ic ic-spinner ic-spin" style="margin-right: 6px;" aria-hidden="true"></i>Sending...';
 
     const payload = {
       rating: activeRating,
@@ -273,11 +273,11 @@ export function showFeedbackModal() {
       modal.innerHTML = `
         <div class="feedback-success-overlay">
           <div class="success-checkmark-circle">
-            <i class="fa-solid fa-check"></i>
+            <i class="ic ic-check" aria-hidden="true"></i>
           </div>
-          <h2 style="font-family:'Archivo', sans-serif; font-weight: 800; font-size: 1.5rem; color: var(--text-primary); margin-bottom: 8px;">Feedback Submitted!</h2>
+          <h2 style="font-family:'Archivo', sans-serif; font-weight: 800; font-size: 1.5rem; color: var(--text-primary); margin-bottom: 8px;">Feedback sent</h2>
           <p style="font-size: 0.85rem; color: var(--text-secondary); max-width: 340px; line-height: 1.5; margin: 0 auto;">
-            Thank you for helping us refine PitCorner! We read every single bug report and feature request to build the ultimate dashboard.
+            Thank you. We read every message.
           </p>
         </div>
       `;
@@ -290,7 +290,7 @@ export function showFeedbackModal() {
       // Graceful error recovery: restore button so user can retry
       submitBtn.disabled = false;
       submitBtn.innerHTML = originalBtnHtml;
-      alert('Failed to transmit feedback. Please check your internet connection or try again later.');
+      alert('Your feedback could not be sent. Check your connection and try again.');
     }
   });
 
@@ -305,11 +305,11 @@ function highlightStars(stars, rating) {
   stars.forEach(s => {
     const sRating = parseInt(s.dataset.rating);
     if (sRating <= rating) {
-      s.classList.remove('fa-regular');
-      s.classList.add('fa-solid', 'active');
+      s.classList.remove('ic-star');
+      s.classList.add('ic-starred', 'active');
     } else {
-      s.classList.remove('fa-solid', 'active');
-      s.classList.add('fa-regular');
+      s.classList.remove('ic-starred', 'active');
+      s.classList.add('ic-star');
     }
   });
 }
@@ -341,7 +341,7 @@ function showSupportToast(platform) {
     gap: 8px;
     pointer-events: none;
   `;
-  toast.innerHTML = `<i class="fa-solid fa-heart" style="color: var(--f1-red); animation: pulse 1.5s infinite;"></i> Thank you! Redirecting to ${platform}...`;
+  toast.innerHTML = `<i class="ic ic-heart" style="color: var(--f1-red); animation: pulse 1.5s infinite;" aria-hidden="true"></i> Thank you! Opening ${platform}...`;
   document.body.appendChild(toast);
 
   // Transition in
@@ -369,7 +369,7 @@ export function showPrivacyModal() {
     <button class="driver-modal-close" id="fbm-close" aria-label="Close">✕</button>
     <div style="padding: var(--space-xl) var(--space-lg); font-family:'Archivo', sans-serif; position: relative; z-index: 5; max-height: 80vh; display: flex; flex-direction: column;">
       <h2 style="font-weight: 800; font-size: 1.5rem; color: var(--text-primary); margin-bottom: 4px; display:flex; align-items:center; gap:10px;">
-        <i class="fa-solid fa-shield-halved" style="color: var(--f1-red);"></i> Privacy Policy
+        <i class="ic ic-shield" aria-hidden="true"></i> Privacy Policy
       </h2>
       <p style="font-size: 0.82rem; color: var(--text-secondary); margin-bottom: 20px;">
         Last updated: June 2, 2026 • We respect your privacy and never sell your personal data.
@@ -439,19 +439,61 @@ export function showChangelogModal() {
     <button class="driver-modal-close" id="fbm-close" aria-label="Close">✕</button>
     <div style="padding: var(--space-xl) var(--space-lg); font-family:'Archivo', sans-serif; position: relative; z-index: 5; max-height: 80vh; display: flex; flex-direction: column;">
       <h2 style="font-weight: 800; font-size: 1.5rem; color: var(--text-primary); margin-bottom: 4px; display:flex; align-items:center; gap:8px;">
-        <i class="fa-solid fa-clock-rotate-left" style="color: var(--f1-red);"></i> PitCorner Changelog
+        <i class="ic ic-history" aria-hidden="true"></i> PitCorner Changelog
       </h2>
       <p style="font-size: 0.82rem; color: var(--text-secondary); margin-bottom: 16px;">
-        Follow our development journey as we build the ultimate, high-speed Formula 1 stats and analytics dashboard.
+        What changed in each version.
       </p>
 
       <div style="flex: 1; overflow-y: auto; padding-right: 8px;" class="custom-scrollbar">
         <div class="changelog-timeline">
 
+          <!-- v4.2.0 -->
+          <div class="changelog-card">
+            <div class="changelog-header">
+              <div class="changelog-version">v4.2.0 <span class="new-badge">Current</span></div>
+              <div class="changelog-date">December 27, 2026</div>
+            </div>
+            <ul class="changelog-list">
+              <li class="changelog-item">
+                <span class="changelog-tag improved">Improved</span>
+                <span>What if is rebuilt: every change shows its effect at once, with undo, several saved versions per season, and a strip showing who wins each round.</span>
+              </li>
+              <li class="changelog-item">
+                <span class="changelog-tag added">Added</span>
+                <span>What if changes for the whole season: swap two drivers’ cars, sit someone out, make a car faster or slower, team orders, no retirements, grid order, cancelled races and points penalties.</span>
+              </li>
+              <li class="changelog-item">
+                <span class="changelog-tag added">Added</span>
+                <span>Replay a season from any round, and see title odds from 1,000 simulated seasons.</span>
+              </li>
+              <li class="changelog-item">
+                <span class="changelog-tag added">Added</span>
+                <span>More rules to try: most wins takes the title, best results only, pole points, sprint and older points systems.</span>
+              </li>
+              <li class="changelog-item">
+                <span class="changelog-tag improved">Improved</span>
+                <span>Clearer texts across the site: plain labels, and messages that say what to do when something can’t load.</span>
+              </li>
+              <li class="changelog-item">
+                <span class="changelog-tag added">Added</span>
+                <span>More season highlights in the driver and team pop-ups, such as biggest climb, qualifying against the teammate and best weekend.</span>
+              </li>
+              <li class="changelog-item">
+                <span class="changelog-tag improved">Improved</span>
+                <span>One matching set of icons across the whole site, and no separate icon font to download.</span>
+              </li>
+              <li class="changelog-item">
+                <span class="changelog-tag fixed">Fixed</span>
+                <span>In What if, retiring a driver now moves everyone behind them up.</span>
+              </li>
+            </ul>
+          </div>
+
           <!-- v4.1.0 -->
           <div class="changelog-card">
             <div class="changelog-header">
-              <div class="changelog-version">v4.1.0 <span class="new-badge">Current</span></div>
+              <div class="changelog-version">v4.1.0</div>
               <div class="changelog-date">December 27, 2026</div>
             </div>
             <ul class="changelog-list">
@@ -1554,10 +1596,10 @@ export function showRoadmapModal() {
     <button class="driver-modal-close" id="fbm-close" aria-label="Close">✕</button>
     <div style="padding: var(--space-xl) var(--space-lg); font-family:'Archivo', sans-serif; position: relative; z-index: 5; max-height: 80vh; display: flex; flex-direction: column;">
       <h2 style="font-weight: 800; font-size: 1.5rem; color: var(--text-primary); margin-bottom: 4px; display:flex; align-items:center; gap:8px;">
-        <i class="fa-solid fa-lightbulb" style="color: var(--f1-red);"></i> Planned Features &amp; Ideas
+        <i class="ic ic-bulb" aria-hidden="true"></i> Planned Features &amp; Ideas
       </h2>
       <p style="font-size: 0.82rem; color: var(--text-secondary); margin-bottom: 16px;">
-        A personal checklist of advanced analytics modules, telemetry tools, and visual ideas under consideration for future PitCorner releases.
+        What we are working on and what may come later.
       </p>
 
       <div style="flex: 1; overflow-y: auto; padding-right: 8px;" class="custom-scrollbar">
@@ -1568,43 +1610,43 @@ export function showRoadmapModal() {
           <!-- Section 1: In Progress & Planned -->
           <div class="changelog-card" style="border-left: 3px solid var(--f1-red);">
             <div class="changelog-header" style="margin-bottom: 14px;">
-              <div class="changelog-version"><i class="fa-solid fa-list-check" style="color: var(--f1-red); margin-right: 6px;"></i> Active &amp; Planned Features</div>
+              <div class="changelog-version"><i class="ic ic-list" style="margin-right: 6px;" aria-hidden="true"></i> Now and next</div>
               <div class="changelog-date">Future Roadmap</div>
             </div>
             <ul class="changelog-list" style="gap: 16px;">
               <li class="changelog-item">
                 <span class="roadmap-tag progress">Active Work</span>
                 <div>
-                  <strong style="color: var(--text-primary); display: block; font-size: 0.85rem; margin-bottom: 2px;">General Bug Squashing</strong>
-                  <span>Continuous performance tuning, PWA asset loading speed-ups, and cleaning up console logs.</span>
+                  <strong style="color: var(--text-primary); display: block; font-size: 0.85rem; margin-bottom: 2px;">Bug fixes</strong>
+                  <span>Fixing problems and making the site faster.</span>
                 </div>
               </li>
               <li class="changelog-item">
                 <span class="roadmap-tag progress">Active Work</span>
                 <div>
-                  <strong style="color: var(--text-primary); display: block; font-size: 0.85rem; margin-bottom: 2px;">Translation &amp; Localization Support</strong>
-                  <span>Adding multi-language translation support to make PitCorner accessible to F1 fans around the world.</span>
+                  <strong style="color: var(--text-primary); display: block; font-size: 0.85rem; margin-bottom: 2px;">More languages</strong>
+                  <span>PitCorner in languages other than English.</span>
                 </div>
               </li>
               <li class="changelog-item">
                 <span class="roadmap-tag planned">Planned</span>
                 <div>
-                  <strong style="color: var(--text-primary); display: block; font-size: 0.85rem; margin-bottom: 2px;">High-Resolution Driver Portraits</strong>
-                  <span>Replacing default driver avatars with high-quality official portraits for all active drivers.</span>
+                  <strong style="color: var(--text-primary); display: block; font-size: 0.85rem; margin-bottom: 2px;">Better driver photos</strong>
+                  <span>Sharp portraits for every current driver.</span>
                 </div>
               </li>
               <li class="changelog-item">
                 <span class="roadmap-tag planned">Planned</span>
                 <div>
-                  <strong style="color: var(--text-primary); display: block; font-size: 0.85rem; margin-bottom: 2px;">More Charts &amp; Visual Analytics</strong>
-                  <span>Introducing additional grid graphs, lap time progression indicators, and qualifying teammate battle overlays.</span>
+                  <strong style="color: var(--text-primary); display: block; font-size: 0.85rem; margin-bottom: 2px;">More charts</strong>
+                  <span>Starting grids, lap time trends and teammates in qualifying.</span>
                 </div>
               </li>
               <li class="changelog-item">
                 <span class="roadmap-tag planned">Planned</span>
                 <div>
-                  <strong style="color: var(--text-primary); display: block; font-size: 0.85rem; margin-bottom: 2px;">Expanded Track Details &amp; Trivia</strong>
-                  <span>Detailed telemetry dashboards for circuits showing historical stats, overtakes index, and lap records.</span>
+                  <strong style="color: var(--text-primary); display: block; font-size: 0.85rem; margin-bottom: 2px;">Circuit pages</strong>
+                  <span>History, overtaking and lap records for each circuit.</span>
                 </div>
               </li>
             </ul>
@@ -1613,29 +1655,29 @@ export function showRoadmapModal() {
           <!-- Section 2: Completed / Released -->
           <div class="changelog-card" style="border-left: 3px solid #2ecc71; margin-top: 20px;">
             <div class="changelog-header" style="margin-bottom: 14px;">
-              <div class="changelog-version" style="color: #2ecc71;"><i class="fa-solid fa-circle-check" style="color: #2ecc71; margin-right: 6px;"></i> Completed &amp; Released</div>
+              <div class="changelog-version" style="color: #2ecc71;"><i class="ic ic-done" style="color: #2ecc71; margin-right: 6px;" aria-hidden="true"></i> Completed &amp; Released</div>
               <div class="changelog-date" style="color: #2ecc71;">Done</div>
             </div>
             <ul class="changelog-list" style="gap: 16px;">
               <li class="changelog-item">
                 <span class="roadmap-tag completed">Released</span>
                 <div>
-                  <strong style="color: var(--text-primary); display: block; font-size: 0.85rem; margin-bottom: 2px;">Favorite Driver &amp; Constructor Pinning</strong>
-                  <span>Persistent favorite driver &amp; constructor pinning with Command Center spotlight cards, standings &amp; heatmap highlights, and smart H2H defaults.</span>
+                  <strong style="color: var(--text-primary); display: block; font-size: 0.85rem; margin-bottom: 2px;">Favorite driver and team</strong>
+                  <span>Pick a driver and team to see them highlighted across the site.</span>
                 </div>
               </li>
               <li class="changelog-item">
                 <span class="roadmap-tag completed">Released</span>
                 <div>
-                  <strong style="color: var(--text-primary); display: block; font-size: 0.85rem; margin-bottom: 2px;">Visual Tyre Strategy &amp; Deep-Dive Race Telemetry</strong>
-                  <span>Enhanced Strategy stint timeline with used-tyre striping, stint pace/degradation tooltips, Fastest Pit Stops leaderboard, Compound Breakdown, and upgraded analytics across all Race Detail tabs.</span>
+                  <strong style="color: var(--text-primary); display: block; font-size: 0.85rem; margin-bottom: 2px;">Tyre strategy and race analysis</strong>
+                  <span>See every stint, the fastest pit stops and the pace on each tyre.</span>
                 </div>
               </li>
               <li class="changelog-item">
                 <span class="roadmap-tag completed">Released</span>
                 <div>
-                  <strong style="color: var(--text-primary); display: block; font-size: 0.85rem; margin-bottom: 2px;">Historical F1 Data (Back to 1950s)</strong>
-                  <span>Fully integrated historical seasonal calendars, standings, points scoring rules, H2H era-crossing metrics, and offline caching dating back to 1950!</span>
+                  <strong style="color: var(--text-primary); display: block; font-size: 0.85rem; margin-bottom: 2px;">Every season since 1950</strong>
+                  <span>Calendars, results and standings with the points rules of the time.</span>
                 </div>
               </li>
             </ul>
@@ -1644,29 +1686,29 @@ export function showRoadmapModal() {
           <!-- Section 3: Ideas & Backlog -->
           <div class="changelog-card" style="border-left: 3px solid #9b59b6; margin-top: 20px;">
             <div class="changelog-header" style="margin-bottom: 14px;">
-              <div class="changelog-version" style="color: #9b59b6;"><i class="fa-solid fa-lightbulb" style="color: #9b59b6; margin-right: 6px;"></i> Ideas &amp; Backlog</div>
+              <div class="changelog-version" style="color: #9b59b6;"><i class="ic ic-bulb" style="margin-right: 6px;" aria-hidden="true"></i> Ideas &amp; Backlog</div>
               <div class="changelog-date" style="color: #9b59b6;">Future Backlog</div>
             </div>
             <ul class="changelog-list" style="gap: 16px;">
               <li class="changelog-item">
-                <span class="roadmap-tag backlog">Backlog Idea</span>
+                <span class="roadmap-tag backlog">Idea</span>
                 <div>
-                  <strong style="color: var(--text-primary); display: block; font-size: 0.85rem; margin-bottom: 2px;">Comprehensive Driver Profiles</strong>
-                  <span>Deeper driver history screens outlining full career stats, team history, accomplishments, and milestones.</span>
+                  <strong style="color: var(--text-primary); display: block; font-size: 0.85rem; margin-bottom: 2px;">Driver careers</strong>
+                  <span>Career results, teams and records for each driver.</span>
                 </div>
               </li>
               <li class="changelog-item">
-                <span class="roadmap-tag backlog">Backlog Idea</span>
+                <span class="roadmap-tag backlog">Idea</span>
                 <div>
-                  <strong style="color: var(--text-primary); display: block; font-size: 0.85rem; margin-bottom: 2px;">All-Time Driver Head-to-Head (H2H)</strong>
-                  <span>Expanding H2H comparison features to support evaluating any two drivers across any era in F1 history.</span>
+                  <strong style="color: var(--text-primary); display: block; font-size: 0.85rem; margin-bottom: 2px;">Compare drivers from any era</strong>
+                  <span>Put any two drivers in F1 history side by side.</span>
                 </div>
               </li>
               <li class="changelog-item">
-                <span class="roadmap-tag backlog">Backlog Idea</span>
+                <span class="roadmap-tag backlog">Idea</span>
                 <div>
-                  <strong style="color: var(--text-primary); display: block; font-size: 0.85rem; margin-bottom: 2px;">High-Fidelity Interactive Track Maps</strong>
-                  <span>Upgrading basic track layouts with rich vector graphics, detailed corner profiles, DRS, SM zones, and speed traps.</span>
+                  <strong style="color: var(--text-primary); display: block; font-size: 0.85rem; margin-bottom: 2px;">Detailed track maps</strong>
+                  <span>Corners, overtaking zones and speed traps on the map.</span>
                 </div>
               </li>
             </ul>
@@ -1742,10 +1784,10 @@ export function showClearCacheModal(year, onClearSeason, onClearAll) {
     <button class="driver-modal-close" id="fbm-close" aria-label="Close">✕</button>
     <div style="padding: var(--space-xl) var(--space-lg); font-family:'Archivo', sans-serif; position: relative; z-index: 5;">
       <h2 style="font-weight: 800; font-size: 1.5rem; color: var(--text-primary); margin-bottom: 8px; display:flex; align-items:center; gap:10px;">
-        <i class="fa-solid fa-trash-can" style="color: var(--f1-red);"></i> Clear Data Cache
+        <i class="ic ic-trash" aria-hidden="true"></i> Clear saved data
       </h2>
       <p style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 24px; line-height: 1.5;">
-        Select an option below to clear your browser's IndexedDB cache. Clearing helps resolve data glitches or force live updates.
+        PitCorner saves results on your device to load faster. Clear them if something looks wrong; they download again when needed.
       </p>
 
       <div style="display:flex; flex-direction:column; gap:16px;">
@@ -1753,12 +1795,12 @@ export function showClearCacheModal(year, onClearSeason, onClearAll) {
         <div class="cache-option-card" id="clear-season-opt" style="border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: var(--space-md); cursor:pointer; transition: all var(--transition-fast); background: rgba(255,255,255,0.01); box-sizing: border-box;">
           <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom: 6px; flex-wrap: wrap; gap: 8px;">
             <strong style="color: var(--text-primary); font-size: 0.95rem; display:flex; align-items:center; gap:8px;">
-              <i class="fa-solid fa-calendar-day" style="color: var(--f1-red);"></i> Clear viewed ${year} season only
+              <i class="ic ic-calendar" aria-hidden="true"></i> Only the ${year} season
             </strong>
             <span class="changelog-tag improved" style="margin: 0; padding: 2px 6px; font-size: 0.74rem;">Recommended</span>
           </div>
           <p style="font-size: 0.78rem; color: var(--text-muted); line-height: 1.4; margin: 0;">
-            Wipes cached telemetry, race results, and standings only for the selected viewed year from IndexedDB. Other seasons will remain cached.
+            Other seasons stay saved.
           </p>
         </div>
 
@@ -1766,11 +1808,11 @@ export function showClearCacheModal(year, onClearSeason, onClearAll) {
         <div class="cache-option-card" id="clear-all-opt" style="border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: var(--space-md); cursor:pointer; transition: all var(--transition-fast); background: rgba(255,255,255,0.01); box-sizing: border-box;">
           <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom: 6px;">
             <strong style="color: var(--text-primary); font-size: 0.95rem; display:flex; align-items:center; gap:8px;">
-              <i class="fa-solid fa-database" style="color: var(--f1-red);"></i> Clear entire cache (All years)
+              <i class="ic ic-stack" aria-hidden="true"></i> All seasons
             </strong>
           </div>
           <p style="font-size: 0.78rem; color: var(--text-muted); line-height: 1.4; margin: 0;">
-            Performs a full wipe of all F1 seasons, driver profiles, lap telemetry, and system caches from browser IndexedDB. Highly thorough reset.
+            Everything downloads again, so the next visit is slower. Your What if versions are kept.
           </p>
         </div>
       </div>

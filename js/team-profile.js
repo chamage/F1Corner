@@ -5,8 +5,9 @@
 // Uses cached standings data — zero extra API calls
 // =============================================
 
-import { getTeamColor, getDriverFlagImg, formatRoundRanges } from './utils.js';
+import { getTeamColor, getDriverFlagImg } from './utils.js';
 import { drawSparkline } from './charts.js';
+import { getTeamHighlights, renderHighlights } from './highlights.js';
 import { isFavoriteTeam, toggleFavoriteTeam } from './favorites.js';
 import { showDriverProfile } from './driver-profile.js';
 
@@ -89,11 +90,11 @@ export function showTeamProfile(team, standings) {
   let championBannerHtml = '';
   if (clinchInfo) {
     championBannerHtml = `
-      <div class="dm-champ-banner" style="background:linear-gradient(135deg, rgba(255, 215, 0, 0.14), rgba(255, 215, 0, 0.03)); border: 1px solid rgba(255, 215, 0, 0.38); border-radius: var(--radius-md); padding: var(--space-md); text-align: center; margin-bottom: var(--space-md); box-shadow: 0 0 18px rgba(255, 215, 0, 0.14);">
-        <div style="font-family:'Archivo',sans-serif; font-weight:800; font-size:1.05rem; color:#ffd700; display:flex; align-items:center; justify-content:center; gap:8px;">
-          <i class="fa-solid fa-trophy"></i> ${standings.year} WORLD CONSTRUCTOR CHAMPION
+      <div class="dm-champ-banner">
+        <div class="dm-champ-title">
+          <i class="ic ic-trophy" aria-hidden="true"></i> ${standings.year} World constructors’ champions
         </div>
-        <div style="font-size:0.76rem; color:var(--text-secondary); margin-top:4px; line-height:1.4;">
+        <div class="dm-champ-desc">
           ${clinchInfo.official
             ? `Won the title on the official points count of ${team.points}.`
             : `Secured the World Constructors' Championship at the <strong style="color:var(--text-primary);">${clinchInfo.circuit_short_name} Grand Prix</strong> (Round ${clinchInfo.round}).`}
@@ -301,11 +302,11 @@ export function showTeamProfile(team, standings) {
 
     let statusTagHtml = '';
     if (bestPos === 1 && worstPos === 1) {
-      statusTagHtml = `<span class="outlook-status-tag clinched"><i class="fa-solid fa-trophy"></i> Title Clinched</span>`;
+      statusTagHtml = `<span class="outlook-status-tag clinched"><i class="ic ic-trophy" aria-hidden="true"></i> Title Clinched</span>`;
     } else if (bestPos === worstPos) {
-      statusTagHtml = `<span class="outlook-status-tag locked"><i class="fa-solid fa-lock"></i> Locked at P${bestPos}</span>`;
+      statusTagHtml = `<span class="outlook-status-tag locked"><i class="ic ic-lock" aria-hidden="true"></i> Locked at P${bestPos}</span>`;
     } else if (bestPos === 1) {
-      statusTagHtml = `<span class="outlook-status-tag contender"><i class="fa-solid fa-trophy"></i> In Title Contention</span>`;
+      statusTagHtml = `<span class="outlook-status-tag contender"><i class="ic ic-trophy" aria-hidden="true"></i> In Title Contention</span>`;
     } else {
       statusTagHtml = `<span class="outlook-status-tag neutral">Ceiling: P${bestPos}</span>`;
     }
@@ -315,13 +316,13 @@ export function showTeamProfile(team, standings) {
       const nextAhead = constructorsList[teamPos - 2];
       if (nextAhead) {
         const gapAhead = roundPts(nextAhead.points - team.points);
-        rivalItems.push(`<div class="outlook-rival-row"><span class="outlook-rival-label"><i class="fa-solid fa-arrow-up" style="color:#2ecc71;"></i> Next ahead:</span> <span class="outlook-rival-val"><strong>P${teamPos - 1} ${nextAhead.team_name}</strong> (${gapAhead === 0 ? 'tied' : `+${gapAhead} pts`})</span></div>`);
+        rivalItems.push(`<div class="outlook-rival-row"><span class="outlook-rival-label"><i class="ic ic-up" aria-hidden="true"></i> Next ahead:</span> <span class="outlook-rival-val"><strong>P${teamPos - 1} ${nextAhead.team_name}</strong> (${gapAhead === 0 ? 'tied' : `+${gapAhead} pts`})</span></div>`);
       }
       if (bestPos < teamPos - 1) {
         const topTarget = constructorsList[bestPos - 1];
         if (topTarget) {
           const gapTop = roundPts(topTarget.points - team.points);
-          rivalItems.push(`<div class="outlook-rival-row"><span class="outlook-rival-label"><i class="fa-solid fa-bullseye" style="color:#ffd700;"></i> Highest reach:</span> <span class="outlook-rival-val"><strong>P${bestPos} ${topTarget.team_name}</strong> (+${gapTop} pts)</span></div>`);
+          rivalItems.push(`<div class="outlook-rival-row"><span class="outlook-rival-label"><i class="ic ic-target" aria-hidden="true"></i> Highest reach:</span> <span class="outlook-rival-val"><strong>P${bestPos} ${topTarget.team_name}</strong> (+${gapTop} pts)</span></div>`);
         }
       }
     }
@@ -341,7 +342,7 @@ export function showTeamProfile(team, standings) {
           .map(t => `<strong>P${t.pos} ${t.name}</strong> (${t.gap === 0 ? 'tied' : `−${t.gap} pts`})`)
           .join(', ');
         const more = threats.length > 3 ? ` +${threats.length - 3} more` : '';
-        rivalItems.push(`<div class="outlook-rival-row"><span class="outlook-rival-label"><i class="fa-solid fa-triangle-exclamation" style="color:#f87171;"></i> Chasers in range:</span> <span class="outlook-rival-val">${preview}${more}</span></div>`);
+        rivalItems.push(`<div class="outlook-rival-row"><span class="outlook-rival-label"><i class="ic ic-incident" aria-hidden="true"></i> Chasers in range:</span> <span class="outlook-rival-val">${preview}${more}</span></div>`);
       }
     }
 
@@ -352,7 +353,7 @@ export function showTeamProfile(team, standings) {
       <div class="champ-outlook-card">
         <div class="champ-outlook-header">
           <div class="champ-outlook-title">
-            <i class="fa-solid fa-calculator" style="color:${rangeAccent};"></i>
+            <i class="ic ic-analysis" style="color:${rangeAccent};" aria-hidden="true"></i>
             <span>Possible Championship Finish</span>
           </div>
           ${statusTagHtml}
@@ -363,7 +364,7 @@ export function showTeamProfile(team, standings) {
             <div class="champ-outlook-sub">
               ${bestPos === worstPos
                 ? 'Position mathematically locked'
-                : `${canGain > 0 ? `<span class="delta-up">↑ Gain up to ${canGain}</span>` : '<span class="delta-muted">No gain ahead</span>'} · ${canLose > 0 ? `<span class="delta-down">↓ Lose up to ${canLose}</span>` : '<span class="delta-muted">Safe from behind</span>'}`
+                : `${canGain > 0 ? `<span class="delta-up">↑ Gain up to ${canGain}</span>` : '<span class="delta-muted">Can’t move up</span>'} · ${canLose > 0 ? `<span class="delta-down">↓ Lose up to ${canLose}</span>` : '<span class="delta-muted">Can’t drop</span>'}`
               }
             </div>
           </div>
@@ -404,7 +405,7 @@ export function showTeamProfile(team, standings) {
     }).join('');
     recentFormHtml = `
       <div class="pm-form-strip">
-        <span class="pm-form-title"><i class="fa-solid fa-bolt"></i> Last 5 Weekends</span>
+        <span class="pm-form-title"><i class="ic ic-history" aria-hidden="true"></i> Last 5 Weekends</span>
         <div class="pm-form-pills">${pills}</div>
       </div>
     `;
@@ -417,7 +418,7 @@ export function showTeamProfile(team, standings) {
     shareBoxHtml = `
       <div class="pm-card-box">
         <div class="pm-card-box-hdr">
-          <span><i class="fa-solid fa-chart-simple" style="color:${teamColor};margin-right:6px;"></i>Points Contribution Split</span>
+          <span><i class="ic ic-analysis" style="margin-right:6px;" aria-hidden="true"></i>Points Contribution Split</span>
           <span class="pm-subtle-tag">${teamDrivers.length} Driver${teamDrivers.length !== 1 ? 's' : ''} Entered</span>
         </div>
         <div class="pm-stacked-bar">
@@ -467,7 +468,7 @@ export function showTeamProfile(team, standings) {
       `;
     }).join('');
     weekendSkylineHtml = `
-      <div class="dm-section-title">Points Scored per Weekend</div>
+      <div class="dm-section-title">Points per weekend</div>
       <div class="dm-races-chart">${bars}</div>
     `;
   }
@@ -475,7 +476,7 @@ export function showTeamProfile(team, standings) {
   // ── Points Progression Chart ──
   const teamPointsHistory = (team.pointsHistory && team.pointsHistory.length > 0) ? team.pointsHistory : [];
   const pointsChartHtml = teamPointsHistory.length > 1 ? `
-    <div class="dm-section-title">Cumulative Points Progression</div>
+    <div class="dm-section-title">Points over the season</div>
     <div class="dm-chart-wrap">
       <canvas class="dm-chart-canvas" id="dm-points-chart"></canvas>
     </div>
@@ -485,7 +486,7 @@ export function showTeamProfile(team, standings) {
   let contributionHtml = '';
   if (teamDrivers.length > 0) {
     contributionHtml = `
-      <div class="dm-section-title" style="margin-top:0;">Constructor Driver Roster (${teamDrivers.length})</div>
+      <div class="dm-section-title" style="margin-top:0;">Drivers (${teamDrivers.length})</div>
       <div style="display:flex;flex-direction:column;gap:12px;margin-bottom:var(--space-lg);">
         ${teamDrivers.map((d, idx) => {
           const pct = totalTeamPoints > 0 ? Math.min(100, Math.round((d.teamPoints / denomTeamPoints) * 100)) : 0;
@@ -501,7 +502,7 @@ export function showTeamProfile(team, standings) {
                   </div>
                   <div style="display:flex;align-items:center;gap:6px;">
                     <span class="dm-stint-pill">${d.teamGpCount} GP${d.teamGpCount !== 1 ? 's' : ''}${d.teamSprintCount > 0 ? ` · ${d.teamSprintCount} Spr` : ''}</span>
-                    <i class="fa-solid fa-chevron-right" style="font-size:0.74rem;color:var(--text-muted);"></i>
+                    <i class="ic ic-next" style="font-size:0.8rem;color:var(--text-muted);" aria-hidden="true"></i>
                   </div>
                 </div>
                 <div class="pm-roster-stats-row">
@@ -591,10 +592,10 @@ export function showTeamProfile(team, standings) {
         const ptsLabel = hasMultiPairings ? 'Shared Pts' : 'Points Share';
 
         const metricRows = [
-          { label: 'Race H2H', v1: wins1, v2: wins2 },
+          { label: 'Races finished ahead', v1: wins1, v2: wins2 },
         ];
         if ((sprintWins1 + sprintWins2) > 0) {
-          metricRows.push({ label: 'Sprint H2H', v1: sprintWins1, v2: sprintWins2 });
+          metricRows.push({ label: 'Sprints finished ahead', v1: sprintWins1, v2: sprintWins2 });
         }
         metricRows.push(
           { label: ptsLabel, v1: pts1, v2: pts2 },
@@ -653,9 +654,9 @@ export function showTeamProfile(team, standings) {
 
       duelHtml = `
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:var(--space-md);">
-          <div class="dm-section-title" style="margin:0;">Intra-Team Head-to-Head</div>
+          <div class="dm-section-title" style="margin:0;">Teammates compared</div>
           <button type="button" class="pm-action-chip" id="tm-jump-h2h">
-            <i class="fa-solid fa-people-arrows"></i> Full H2H Arena
+            <i class="ic ic-compare" aria-hidden="true"></i> Full H2H Arena
           </button>
         </div>
         ${cardsHtml}
@@ -663,86 +664,18 @@ export function showTeamProfile(team, standings) {
     }
   }
 
-  // ── Constructor Achievements ──
-  const milestones = [];
-  const leadRounds = standings.constructorLeadRounds && standings.constructorLeadRounds[team.team_name];
-  if (leadRounds && leadRounds.length > 0) {
-    const roundList = formatRoundRanges(leadRounds);
-    milestones.push({
-      icon: '<i class="fa-solid fa-crown" style="color: #ffd700;"></i>',
-      title: 'Championship Leaders',
-      desc: `Led the Constructors' World Championship for ${leadRounds.length} round${leadRounds.length > 1 ? 's' : ''} (${roundList.toLowerCase()}).`
-    });
-  }
-  if (oneTwoCount > 0) {
-    milestones.push({
-      icon: '<i class="fa-solid fa-medal" style="color: #ffd700;"></i>',
-      title: '1-2 Formation Finish',
-      desc: `Locked out P1 and P2 in ${oneTwoCount} Grand Prix race${oneTwoCount > 1 ? 's' : ''} this season.`
-    });
-  }
-  if (team.wins >= 5) {
-    milestones.push({
-      icon: '<i class="fa-solid fa-trophy" style="color: #ffd700;"></i>',
-      title: 'Dominant Force',
-      desc: `Secured ${team.wins} Grand Prix victories across the season.`
-    });
-  } else if (team.wins > 0) {
-    milestones.push({
-      icon: '<i class="fa-solid fa-trophy" style="color: #c0c0c0;"></i>',
-      title: 'Race Winners',
-      desc: `Claimed P1 victory in ${team.wins} Grand Prix ${team.wins === 1 ? 'race' : 'races'}.`
-    });
-  }
-  if (teamPoles > 0) {
-    milestones.push({
-      icon: '<i class="fa-solid fa-stopwatch" style="color: #a855f7;"></i>',
-      title: 'One-Lap Qualifiers',
-      desc: `Earned ${teamPoles} Pole Position${teamPoles > 1 ? 's' : ''} and ${teamQ3s} Q3 appearances.`
-    });
-  }
-  if (totalPodiums >= 10) {
-    milestones.push({
-      icon: '<i class="fa-solid fa-award" style="color: #ffd000;"></i>',
-      title: 'Podium Hogs',
-      desc: `Stood on the podium ${totalPodiums} times across the lineup.`
-    });
-  } else if (totalPodiums > 0) {
-    milestones.push({
-      icon: '<i class="fa-solid fa-angles-up" style="color: #c0c0c0;"></i>',
-      title: 'Podium Contenders',
-      desc: `Collected ${totalPodiums} Grand Prix podium finish${totalPodiums > 1 ? 'es' : ''}.`
-    });
-  }
-  if (reliabilityRate >= 90 && totalStarts >= 6) {
-    milestones.push({
-      icon: '<i class="fa-solid fa-shield-halved" style="color: #39b54a;"></i>',
-      title: 'Bulletproof Reliability',
-      desc: `${reliabilityRate}% classification reliability across ${totalStarts} GP car starts.`
-    });
-  }
-  if (doublePointsCount >= 5) {
-    milestones.push({
-      icon: '<i class="fa-solid fa-chart-line" style="color: #39b54a;"></i>',
-      title: 'Double Points Machine',
-      desc: `Scored double-car top-10 points in ${doublePointsCount} Grand Prix weekends.`
-    });
-  }
-
-  const milestonesHtml = milestones.length > 0 ? `
-    <div class="dm-section-title">Constructor Achievements (${milestones.length})</div>
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;">
-      ${milestones.map(m => `
-        <div class="dm-milestone-card">
-          <div class="dm-milestone-icon">${m.icon}</div>
-          <div style="flex:1;min-width:0;">
-            <div class="dm-milestone-title">${m.title}</div>
-            <div class="dm-milestone-desc">${m.desc}</div>
-          </div>
-        </div>
-      `).join('')}
-    </div>
-  ` : '';
+  // ── Season highlights ──
+  const highlightsHtml = renderHighlights(getTeamHighlights({
+    year: standings.year,
+    wins: team.wins,
+    weekends: weekendLogs,
+    leadRounds: standings.constructorLeadRounds && standings.constructorLeadRounds[team.team_name],
+    poles: teamPoles,
+    q3s: teamQ3s,
+    podiums: totalPodiums,
+    starts: totalStarts,
+    retirements: totalDnfs
+  }), teamColor);
 
   // ── Weekend Log Matrix Table ──
   const formatDriverCell = (entry) => {
@@ -773,8 +706,8 @@ export function showTeamProfile(team, standings) {
         <td class="pm-td-mono" style="color:var(--text-muted);">R${w.round}</td>
         <td>
           <span style="font-weight:700;color:var(--text-primary);">${w.circuit}</span>
-          ${isBest ? ' <span class="pm-mini-gold-tag" title="Best Scoring Weekend">★ Best</span>' : ''}
-          ${w.hasFL ? ' <i class="fa-solid fa-bolt" style="color:#c084fc;font-size:0.74rem;" title="Fastest Lap"></i>' : ''}
+          ${isBest ? ' <span class="pm-mini-gold-tag" title="Best Scoring Weekend"><i class="ic ic-starred" aria-hidden="true"></i> Best</span>' : ''}
+          ${w.hasFL ? ' <i class="ic ic-speed pm-fl-icon" role="img" aria-label="Fastest lap" title="Fastest lap"></i>' : ''}
         </td>
         <td><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">${carsHtml}</div></td>
         ${hasTeamSprints ? `<td class="pm-td-mono" style="text-align:right;color:${w.spPts > 0 ? '#38bdf8' : 'var(--text-muted)'};">${w.hasSprintSession ? (w.spPts > 0 ? `+${w.spPts}` : '0') : '·'}</td>` : ''}
@@ -786,8 +719,8 @@ export function showTeamProfile(team, standings) {
 
   const weekendLogTabHtml = weekendLogs.length > 0 ? `
     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:var(--space-sm);">
-      <div class="dm-section-title" style="margin:0;">${standings.year || ''} Constructor Weekend Matrix</div>
-      ${bestWeekend.pts > 0 ? `<span class="pm-subtle-tag" style="color:#ffd700;border-color:rgba(255,215,0,0.25);">Peak Haul: +${bestWeekend.pts} pts (${bestWeekend.circuit})</span>` : ''}
+      <div class="dm-section-title" style="margin:0;">${standings.year || ''} season, race by race</div>
+      ${bestWeekend.pts > 0 ? `<span class="pm-subtle-tag" style="color:#ffd700;border-color:rgba(255,215,0,0.25);">Best weekend: ${bestWeekend.pts} points (${bestWeekend.circuit})</span>` : ''}
     </div>
     <div class="pm-table-wrap custom-scrollbar">
       <table class="pm-data-table">
@@ -806,7 +739,7 @@ export function showTeamProfile(team, standings) {
         </tbody>
       </table>
     </div>
-  ` : `<div class="pm-empty-note">No completed Grand Prix weekends recorded yet.</div>`;
+  ` : `<div class="pm-empty-note">No finished race weekends yet.</div>`;
 
   // ── Tabs & Header Assembly ──
   const isPinnedTeam = isFavoriteTeam(team.team_name);
@@ -815,9 +748,9 @@ export function showTeamProfile(team, standings) {
 
   const tabSelectorHtml = `
     <div class="dm-tabs pm-segmented-tabs" role="tablist">
-      <button type="button" class="dm-tab active" data-tab="overview"><i class="fa-solid fa-chart-pie"></i> Overview</button>
-      <button type="button" class="dm-tab" data-tab="drivers"><i class="fa-solid fa-users"></i> Drivers & Duel</button>
-      <button type="button" class="dm-tab" data-tab="weekends"><i class="fa-solid fa-calendar-check"></i> Weekend Log (${weekendLogs.length})</button>
+      <button type="button" class="dm-tab active" data-tab="overview"><i class="ic ic-analysis" aria-hidden="true"></i> Overview</button>
+      <button type="button" class="dm-tab" data-tab="drivers"><i class="ic ic-helmet" aria-hidden="true"></i> Drivers & Duel</button>
+      <button type="button" class="dm-tab" data-tab="weekends"><i class="ic ic-calendar" aria-hidden="true"></i> Weekend Log (${weekendLogs.length})</button>
     </div>
   `;
 
@@ -838,7 +771,7 @@ export function showTeamProfile(team, standings) {
         </div>
         <div class="dm-stat-tile">
           <div class="dm-stat-value">${ptsPerWeekend}</div>
-          <div class="dm-stat-label">Pts / Wknd</div>
+          <div class="dm-stat-label">Points per weekend</div>
         </div>
         <div class="dm-stat-tile">
           <div class="dm-stat-value" style="color:${team.wins > 0 ? '#ffd700' : 'var(--text-primary)'}">${team.wins}</div>
@@ -857,11 +790,11 @@ export function showTeamProfile(team, standings) {
         </div>
         <div class="dm-stat-tile">
           <div class="dm-stat-value">${doublePodiumCount}</div>
-          <div class="dm-stat-label">Double Pod</div>
+          <div class="dm-stat-label">Both on podium</div>
         </div>
         <div class="dm-stat-tile">
           <div class="dm-stat-value">${doublePointsCount}</div>
-          <div class="dm-stat-label">Double Pts</div>
+          <div class="dm-stat-label">Both in points</div>
         </div>
       </div>
 
@@ -887,7 +820,7 @@ export function showTeamProfile(team, standings) {
       ${shareBoxHtml}
       ${weekendSkylineHtml}
       ${pointsChartHtml}
-      ${milestonesHtml}
+      ${highlightsHtml}
     </div>
   `;
 
@@ -908,13 +841,13 @@ export function showTeamProfile(team, standings) {
     <div class="pm-topbar">
       <div class="pm-nav-group">
         <button type="button" class="pm-nav-btn" id="tm-prev-team" ${!prevTeam ? 'disabled' : ''} title="${prevTeam ? `Previous: P${teamPos - 1} ${prevTeam.team_name} (←)` : 'First in standings'}">
-          <i class="fa-solid fa-chevron-left"></i>
+          <i class="ic ic-prev" aria-hidden="true"></i>
           <span>${prevTeam ? `P${teamPos - 1} ${prevTeam.team_name}` : 'Prev'}</span>
         </button>
         <span class="pm-nav-indicator">${standings.year || ''} · P${teamPos}/${constructorsList.length || 1}</span>
         <button type="button" class="pm-nav-btn" id="tm-next-team" ${!nextTeam ? 'disabled' : ''} title="${nextTeam ? `Next: P${teamPos + 1} ${nextTeam.team_name} (→)` : 'Last in standings'}">
           <span>${nextTeam ? `P${teamPos + 1} ${nextTeam.team_name}` : 'Next'}</span>
-          <i class="fa-solid fa-chevron-right"></i>
+          <i class="ic ic-next" aria-hidden="true"></i>
         </button>
       </div>
       <button class="driver-modal-close pm-inline-close" id="dm-close" aria-label="Close">✕</button>
@@ -941,7 +874,7 @@ export function showTeamProfile(team, standings) {
             </button>
           `).join('')}
           <button type="button" class="modal-fav-pin-btn ${isPinnedTeam ? 'active' : ''}" id="tm-fav-pin-btn">
-            <i class="fa-${isPinnedTeam ? 'solid' : 'regular'} fa-star"></i>
+            <i class="ic ic-${isPinnedTeam ? 'starred' : 'star'}" aria-hidden="true"></i>
             <span>${isPinnedTeam ? 'Pinned Team' : 'Pin Team'}</span>
           </button>
         </div>
@@ -972,7 +905,7 @@ export function showTeamProfile(team, standings) {
     tmFavBtn.addEventListener('click', () => {
       const nowPinned = toggleFavoriteTeam(team.team_name);
       tmFavBtn.classList.toggle('active', nowPinned);
-      tmFavBtn.innerHTML = `<i class="fa-${nowPinned ? 'solid' : 'regular'} fa-star"></i><span>${nowPinned ? 'Pinned Team' : 'Pin Team'}</span>`;
+      tmFavBtn.innerHTML = `<i class="ic ic-${nowPinned ? 'starred' : 'star'}" aria-hidden="true"></i><span>${nowPinned ? 'Pinned Team' : 'Pin Team'}</span>`;
     });
   }
 

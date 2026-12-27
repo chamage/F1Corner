@@ -33,7 +33,7 @@ function buildPinnedStandingsBarHTML(standings, isConstructors = false) {
     return `
       <div class="standings-pinned-bar" data-pinned-driver="${d.name_acronym}" style="--pinned-color:${color}" title="Click to inspect ${d.full_name}">
         <div class="pinned-bar-left">
-          <i class="fa-solid fa-star pinned-star"></i>
+          <i class="ic ic-starred pinned-star" aria-hidden="true"></i>
           <span class="pinned-tag">Pinned Driver</span>
           <strong>P${pos} ${d.full_name}</strong>
           <span class="pinned-team">(${d.team_name})</span>
@@ -57,7 +57,7 @@ function buildPinnedStandingsBarHTML(standings, isConstructors = false) {
     return `
       <div class="standings-pinned-bar" data-pinned-team="${t.team_name}" style="--pinned-color:${color}" title="Click to inspect ${t.team_name}">
         <div class="pinned-bar-left">
-          <i class="fa-solid fa-star pinned-star"></i>
+          <i class="ic ic-starred pinned-star" aria-hidden="true"></i>
           <span class="pinned-tag">Pinned Team</span>
           <strong>P${pos} ${t.team_name}</strong>
         </div>
@@ -78,11 +78,11 @@ function buildHistoricalNoticeBannerHTML(standings) {
   return `
     <div class="standings-historical-banner">
       <div class="historical-banner-left">
-        <i class="fa-solid fa-clock-rotate-left"></i>
+        <i class="ic ic-history" aria-hidden="true"></i>
         <span>Standings as of <strong>Round ${standings.currentRound}: ${circuit} GP</strong> (${standings.currentRound} of ${standings.totalRounds} completed races)</span>
       </div>
       <button class="historical-reset-btn" id="standings-historical-banner-reset" title="Show current/latest standings">
-        <i class="fa-solid fa-forward-step"></i> View Latest Standings
+        <i class="ic ic-latest" aria-hidden="true"></i> View Latest Standings
       </button>
     </div>
   `;
@@ -90,10 +90,10 @@ function buildHistoricalNoticeBannerHTML(standings) {
 
 function buildDataNoticeHTML(standings) {
   if (standings.isPreliminary) {
-    return `<div class="standings-notice" role="status"><i class="fa-solid fa-satellite-dish"></i><span><strong>Partial standings.</strong> ${standings.syncDone} of ${standings.syncTotal} sessions loaded, the rest are on their way.</span></div>`;
+    return `<div class="standings-notice" role="status"><i class="ic ic-signal" aria-hidden="true"></i><span><strong>Partial standings.</strong> ${standings.syncDone} of ${standings.syncTotal} sessions loaded, the rest are on their way.</span></div>`;
   }
   if (standings.usesOfficialTotals) {
-    return `<div class="standings-notice"><i class="fa-solid fa-scale-balanced"></i><span><strong>Official ${standings.year} points.</strong> They differ from the sum of all races (shown in brackets), usually because only a driver's best results counted.</span></div>`;
+    return `<div class="standings-notice"><i class="ic ic-scale" aria-hidden="true"></i><span><strong>Official ${standings.year} points.</strong> They differ from the sum of all races (shown in brackets), usually because only a driver's best results counted.</span></div>`;
   }
   return '';
 }
@@ -106,10 +106,10 @@ function pointsHTML(item) {
 
 function getPositionChangeHTML(change) {
   if (change > 0) {
-    return `<span class="pos-change up" title="Gained ${change} position${change > 1 ? 's' : ''} since last race"><i class="fa-solid fa-caret-up"></i>${change}</span>`;
+    return `<span class="pos-change up" title="Gained ${change} position${change > 1 ? 's' : ''} since last race"><i class="ic ic-rise" aria-hidden="true"></i>${change}</span>`;
   } else if (change < 0) {
     const abs = Math.abs(change);
-    return `<span class="pos-change down" title="Lost ${abs} position${abs > 1 ? 's' : ''} since last race"><i class="fa-solid fa-caret-down"></i>${abs}</span>`;
+    return `<span class="pos-change down" title="Lost ${abs} position${abs > 1 ? 's' : ''} since last race"><i class="ic ic-fall" aria-hidden="true"></i>${abs}</span>`;
   }
   return '';
 }
@@ -145,11 +145,11 @@ function buildStandingsOutlookBannerHTML(standings, isConstructors = false) {
   return `
     <div class="standings-outlook-bar">
       <div class="outlook-bar-left">
-        <i class="fa-solid fa-flag-checkered outlook-bar-icon"></i>
-        <span><strong>${eventsText}</strong> in championship</span>
+        <i class="ic ic-flag outlook-bar-icon" aria-hidden="true"></i>
+        <span><strong>${eventsText}</strong> this season</span>
       </div>
       <div class="outlook-bar-right">
-        <span class="outlook-max-pill">Max <strong>+${maxPts} pts</strong> available</span>
+        <span class="outlook-max-pill">Up to <strong>${maxPts} points</strong> still to win</span>
         ${breakdownParts.length > 0 ? `<span class="outlook-breakdown">${breakdownParts.join(' · ')}</span>` : ''}
       </div>
     </div>
@@ -162,7 +162,7 @@ function getPossiblePositionBadgeHTML(item, pos) {
   const maxPts = item.maxPossiblePoints ?? item.points;
 
   if (best === worst) {
-    return `<span class="pos-range-pill locked ${best === 1 ? 'title-locked' : ''}" title="Mathematically locked at P${best} • Max possible: ${maxPts} pts"><i class="fa-solid fa-lock"></i> P${best}</span>`;
+    return `<span class="pos-range-pill locked ${best === 1 ? 'title-locked' : ''}" title="Will finish P${best}, whatever happens. Most points possible: ${maxPts}"><i class="ic ic-lock" aria-hidden="true"></i> P${best}</span>`;
   }
 
   const canGain = Math.max(0, pos - best);
@@ -171,13 +171,13 @@ function getPossiblePositionBadgeHTML(item, pos) {
     ? 'contender'
     : (canGain > 0 && canLose === 0 ? 'upward' : (canGain === 0 && canLose > 0 ? 'at-risk' : ''));
 
-  const gainNote = canGain > 0 ? `can gain ${canGain}` : 'cannot gain higher';
-  const loseNote = canLose > 0 ? `can lose ${canLose}` : 'safe from behind';
-  const tooltip = `Best: P${best} • Worst: P${worst} • Max possible: ${maxPts} pts (${gainNote}, ${loseNote})`;
+  const gainNote = canGain > 0 ? `can still gain ${canGain}` : 'cannot move up';
+  const loseNote = canLose > 0 ? `can still lose ${canLose}` : 'cannot drop';
+  const tooltip = `Best: P${best} • Worst: P${worst} • Most points possible: ${maxPts} (${gainNote}, ${loseNote})`;
 
   return `
     <span class="pos-range-pill ${stateClass}" title="${tooltip}">
-      ${best === 1 ? '<i class="fa-solid fa-trophy pos-range-trophy"></i>' : ''}
+      ${best === 1 ? '<i class="ic ic-trophy pos-range-trophy" aria-hidden="true"></i>' : ''}
       <span class="pos-range-text">P${best}–P${worst}</span>
       <span class="pos-range-deltas">${canGain > 0 ? `<span class="delta-up">↑${canGain}</span>` : ''}${canLose > 0 ? `<span class="delta-down">↓${canLose}</span>` : ''}</span>
     </span>
@@ -245,9 +245,9 @@ export function renderDriverStandings(standings, container) {
                 <span class="driver-name-full">${d.full_name || d.name_acronym}</span>
                 <span class="driver-name-acronym">${d.name_acronym}</span>
                 <button type="button" class="row-fav-star-btn ${isFavDriver ? 'active' : ''}" data-fav-driver-btn="${d.name_acronym}" title="${isFavDriver ? 'Unpin Favorite Driver' : 'Pin as Favorite Driver'}" aria-label="Toggle favorite driver">
-                  <i class="fa-${isFavDriver ? 'solid' : 'regular'} fa-star"></i>
+                  <i class="ic ic-${isFavDriver ? 'starred' : 'star'}" aria-hidden="true"></i>
                 </button>
-                ${isChampion ? `<span class="champion-badge ${!standings.isFinished ? 'clinched' : ''}" title="${standings.isFinished ? 'World Champion' : 'Mathematically Secured Title'}"><i class="fa-solid fa-crown"></i> <span class="badge-text">${standings.isFinished ? 'Champion' : 'Clinched'}</span></span>` : ''}
+                ${isChampion ? `<span class="champion-badge ${!standings.isFinished ? 'clinched' : ''}" title="${standings.isFinished ? 'World Champion' : 'Mathematically Secured Title'}"><i class="ic ic-crown" aria-hidden="true"></i> <span class="badge-text">${standings.isFinished ? 'Champion' : 'Clinched'}</span></span>` : ''}
               </div>
               <div class="driver-team">${d.team_name}</div>
             </div>
@@ -394,9 +394,9 @@ export function renderConstructorStandings(standings, container) {
               <div class="driver-name" style="display:flex;align-items:center;gap:8px;">
                 <span>${t.team_name}</span>
                 <button type="button" class="row-fav-star-btn ${isFavConstructor ? 'active' : ''}" data-fav-team-btn="${t.team_name}" title="${isFavConstructor ? 'Unpin Favorite Team' : 'Pin as Favorite Team'}" aria-label="Toggle favorite constructor">
-                  <i class="fa-${isFavConstructor ? 'solid' : 'regular'} fa-star"></i>
+                  <i class="ic ic-${isFavConstructor ? 'starred' : 'star'}" aria-hidden="true"></i>
                 </button>
-                ${isChampion ? `<span class="champion-badge constructor ${!standings.isFinished ? 'clinched' : ''}" title="${standings.isFinished ? 'World Constructor Champion' : 'Mathematically Secured Title'}"><i class="fa-solid fa-trophy"></i> <span class="badge-text">${standings.isFinished ? 'Champion' : 'Clinched'}</span></span>` : ''}
+                ${isChampion ? `<span class="champion-badge constructor ${!standings.isFinished ? 'clinched' : ''}" title="${standings.isFinished ? 'World Constructor Champion' : 'Mathematically Secured Title'}"><i class="ic ic-trophy" aria-hidden="true"></i> <span class="badge-text">${standings.isFinished ? 'Champion' : 'Clinched'}</span></span>` : ''}
               </div>
             </div>
           </div>
@@ -497,7 +497,7 @@ export async function initStandings(year) {
     if (loadId !== standingsLoadId) return;
     console.error('Standings init failed:', err);
     if (container) {
-      container.innerHTML = '<div class="no-data"><div class="no-data-text">Failed to load standings</div></div>';
+      container.innerHTML = '<div class="no-data"><div class="no-data-text">The standings could not be loaded. Reload the page to try again.</div></div>';
     }
   }
 }
@@ -516,9 +516,9 @@ function renderStandingsForCurrentState() {
     if (roundControl) roundControl.style.display = 'none';
     container.innerHTML = `
       <div class="no-data">
-        <div class="no-data-icon"><i class="fa-solid fa-flag-checkered fa-2x" style="color: var(--border-subtle); margin-bottom: var(--space-xs);"></i></div>
+        <div class="no-data-icon"><i class="ic ic-flag" style="font-size:2em; color: var(--border-subtle); margin-bottom: var(--space-xs);" aria-hidden="true"></i></div>
         <div class="no-data-text">No race results yet for ${activeYear}</div>
-        <div class="no-data-subtext">Standings will appear once races are completed</div>
+        <div class="no-data-subtext">The standings appear after the first race</div>
       </div>
     `;
     // Otherwise the previous season's heatmap would stay on screen
@@ -765,11 +765,11 @@ export function renderFinishingHeatmap(standings, container, type = 'drivers') {
   const isDrivers = type === 'drivers';
   
   if (isDrivers && (!standings.drivers || standings.drivers.length === 0)) {
-    container.innerHTML = '<div class="no-data"><div class="no-data-text">No data available for heatmap</div></div>';
+    container.innerHTML = '<div class="no-data"><div class="no-data-text">No finishes to show yet</div></div>';
     return;
   }
   if (!isDrivers && (!standings.constructors || standings.constructors.length === 0)) {
-    container.innerHTML = '<div class="no-data"><div class="no-data-text">No data available for heatmap</div></div>';
+    container.innerHTML = '<div class="no-data"><div class="no-data-text">No finishes to show yet</div></div>';
     return;
   }
 
@@ -923,7 +923,7 @@ export function renderFinishingHeatmap(standings, container, type = 'drivers') {
     };
 
     const isHeatFav = isDrivers ? isFavoriteDriver(item.name_acronym) : isFavoriteTeam(item.team_name);
-    const heatStar = isHeatFav ? ' <i class="fa-solid fa-star fav-inline-star" title="Pinned Favorite"></i>' : '';
+    const heatStar = isHeatFav ? ' <i class="ic ic-starred fav-inline-star" title="Pinned Favorite" role="img" aria-label="Pinned Favorite"></i>' : '';
     html += `
       <tr ${isDrivers ? `data-driver="${item.name_acronym}"` : `data-team="${item.team_name}"`} class="${isHeatFav ? 'fav-pinned-row' : ''}">
         <td style="text-align:center;">

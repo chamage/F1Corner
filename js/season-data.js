@@ -727,6 +727,7 @@ function initDriverStats() {
     sprintResults: [],
     q3Appearances: 0,
     qualiResults: [],
+    qualiEntries: [], // same positions as qualiResults, with their weekend
     sprintQ3Appearances: 0,
     sprintQualiResults: [],
     teamStintsMap: new Map(),
@@ -1589,6 +1590,7 @@ export function computeStandingsFromSeason(seasonData, roundOrExcludeLast = fals
         }
       } else {
         stats.qualiResults.push(position);
+        stats.qualiEntries.push({ meeting_key: quali.meeting_key, position });
         if (position <= 10) {
           stats.q3Appearances++;
         }

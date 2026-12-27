@@ -55,7 +55,7 @@ export async function initH2H(year) {
     if (h2hCompletedRaces.length === 0) {
       container.innerHTML = `
         <div class="no-data">
-          <div class="no-data-icon"><i class="fa-solid fa-flag-checkered fa-2x" style="color: var(--border-subtle); margin-bottom: var(--space-xs);"></i></div>
+          <div class="no-data-icon"><i class="ic ic-flag" style="font-size:2em; color: var(--border-subtle); margin-bottom: var(--space-xs);" aria-hidden="true"></i></div>
           <div class="no-data-text">No completed races yet for ${year}</div>
         </div>
       `;
@@ -67,7 +67,7 @@ export async function initH2H(year) {
     h2hDrivers = standings.drivers;
 
     if (h2hDrivers.length < 2) {
-      container.innerHTML = '<div class="no-data"><div class="no-data-text">Not enough driver data available</div></div>';
+      container.innerHTML = '<div class="no-data"><div class="no-data-text">Not enough results to compare drivers yet</div></div>';
       return;
     }
 
@@ -91,7 +91,7 @@ export async function initH2H(year) {
         <div class="h2h-vs-wrap">
           <div class="h2h-vs">VS</div>
           <button type="button" class="h2h-swap-btn" id="h2h-swap-btn" title="Swap drivers" aria-label="Swap drivers">
-            <i class="fa-solid fa-arrow-right-arrow-left"></i>
+            <i class="ic ic-swap" aria-hidden="true"></i>
           </button>
         </div>
         
@@ -191,7 +191,7 @@ export async function initH2H(year) {
 
   } catch (err) {
     console.error('H2H init failed:', err);
-    container.innerHTML = '<div class="no-data"><div class="no-data-text">Failed to load H2H data</div></div>';
+    container.innerHTML = '<div class="no-data"><div class="no-data-text">The comparison could not be loaded. Reload the page to try again.</div></div>';
   }
 }
 
@@ -234,7 +234,7 @@ function setupCustomDropdown(containerSel, triggerSel, textSel, lineSel, options
       const opt = document.createElement('div');
       opt.className = 'custom-option';
       opt.dataset.value = d.name_acronym;
-      const favStar = isFavoriteDriver(d.name_acronym) ? ' <i class="fa-solid fa-star" style="color:#ffd700;font-size:0.74rem;margin-left:4px;"></i>' : '';
+      const favStar = isFavoriteDriver(d.name_acronym) ? ' <i class="ic ic-starred" style="color:#ffd700;font-size:0.74rem;margin-left:4px;" aria-hidden="true"></i>' : '';
       opt.innerHTML = `${d.name_acronym} — ${d.full_name}${favStar}`;
       
       opt.addEventListener('click', (e) => {
@@ -367,7 +367,7 @@ function renderTeammatePicks() {
     const isFavPair = isFavoriteDriver(acr1) || isFavoriteDriver(acr2) || (dObj1 && isFavoriteTeam(dObj1.team_name));
     const btn = document.createElement('button');
     btn.className = `teammate-btn ${isFavPair ? 'fav-teammate-btn' : ''}`;
-    btn.innerHTML = `${isFavPair ? '<i class="fa-solid fa-star" style="color:#ffd700;font-size:0.74rem;margin-right:4px;"></i>' : ''}${acr1} vs ${acr2}`;
+    btn.innerHTML = `${isFavPair ? '<i class="ic ic-starred" style="color:#ffd700;font-size:0.74rem;margin-right:4px;" aria-hidden="true"></i>' : ''}${acr1} vs ${acr2}`;
     btn.addEventListener('click', () => {
       userPicked = true;
       selectDriver(acr1, true);
@@ -565,7 +565,7 @@ async function runComparison() {
     if (score1 > score2) {
       winnerBanner = `
         <div class="h2h-battle-banner" style="border-left-color:${c1};">
-          <span class="h2h-banner-crown" style="color:#ffd700;"><i class="fa-solid fa-crown"></i></span>
+          <span class="h2h-banner-crown" style="color:#ffd700;"><i class="ic ic-crown" aria-hidden="true"></i></span>
           <span><strong>${d1?.full_name || dn1}</strong> is ahead <strong>${score1} to ${score2}</strong></span>
           ${teammateBadge}
         </div>
@@ -574,7 +574,7 @@ async function runComparison() {
       winnerBanner = `
         <div class="h2h-battle-banner" style="border-right-color:${c2};">
           <span><strong>${d2?.full_name || dn2}</strong> is ahead <strong>${score2} to ${score1}</strong></span>
-          <span class="h2h-banner-crown" style="color:#ffd700;"><i class="fa-solid fa-crown"></i></span>
+          <span class="h2h-banner-crown" style="color:#ffd700;"><i class="ic ic-crown" aria-hidden="true"></i></span>
           ${teammateBadge}
         </div>
       `;
@@ -614,11 +614,11 @@ async function runComparison() {
         <div class="h2h-stat">
           <div class="h2h-stat-header">
             <span class="h2h-stat-values ${isWin1 ? 'win' : ''}">
-              ${isWin1 ? '<i class="fa-solid fa-check h2h-win-icon"></i>' : ''}${stat.v1}
+              ${isWin1 ? '<i class="ic ic-check h2h-win-icon" aria-hidden="true"></i>' : ''}${stat.v1}
             </span>
             <span class="h2h-stat-label">${stat.label}</span>
             <span class="h2h-stat-values ${isWin2 ? 'win' : ''}">
-              ${stat.v2}${isWin2 ? '<i class="fa-solid fa-check h2h-win-icon"></i>' : ''}
+              ${stat.v2}${isWin2 ? '<i class="ic ic-check h2h-win-icon" aria-hidden="true"></i>' : ''}
             </span>
           </div>
           <div class="h2h-bar-container">
@@ -633,6 +633,6 @@ async function runComparison() {
 
   } catch (err) {
     console.error('H2H comparison failed:', err);
-    container.innerHTML = '<div class="no-data"><div class="no-data-text">Failed to compute comparison</div></div>';
+    container.innerHTML = '<div class="no-data"><div class="no-data-text">These two drivers could not be compared. Reload the page to try again.</div></div>';
   }
 }

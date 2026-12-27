@@ -264,14 +264,14 @@ export async function initCalendar(year) {
         : '';
 
       const sprintBadgeHtml = isSprint
-        ? `<span class="race-card-sprint-pill"><i class="fa-solid fa-bolt"></i> Sprint</span>`
+        ? `<span class="race-card-sprint-pill"><i class="ic ic-sprint" aria-hidden="true"></i> Sprint</span>`
         : '';
 
       const winnerHtml = winner
-        ? `<div class="race-card-winner"><span class="trophy" style="display:inline-flex;align-items:center;"><i class="fa-solid fa-trophy" style="color: #ffd700; margin-right: 4px;"></i></span><span class="winner-name">${winner.fullName}</span></div>`
+        ? `<div class="race-card-winner"><span class="trophy" style="display:inline-flex;align-items:center;"><i class="ic ic-trophy" style="color: #ffd700; margin-right: 4px;" aria-hidden="true"></i></span><span class="winner-name">${winner.fullName}</span></div>`
         : `<div class="race-card-upcoming-cta"><span>${completed
-            ? '<i class="fa-solid fa-chart-simple"></i> View results'
-            : '<i class="fa-regular fa-clock"></i> View schedule'}</span><i class="fa-solid fa-chevron-right"></i></div>`;
+            ? '<i class="ic ic-analysis" aria-hidden="true"></i> View results'
+            : '<i class="ic ic-clock" aria-hidden="true"></i> View schedule'}</span><i class="ic ic-next" aria-hidden="true"></i></div>`;
 
       card.innerHTML = `
         <div class="race-card-header">
@@ -350,6 +350,6 @@ export async function initCalendar(year) {
     if (loadId !== calendarLoadId) return;
     renderedYear = null;
     console.error('Calendar init failed:', err);
-    container.innerHTML = '<div class="no-data" style="width:100%;"><div class="no-data-text">Failed to load calendar</div></div>';
+    container.innerHTML = '<div class="no-data" style="width:100%;"><div class="no-data-text">The calendar could not be loaded. Reload the page to try again.</div></div>';
   }
 }

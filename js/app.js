@@ -45,16 +45,16 @@ function showLiveLockoutBanner(lockState = getApiLockoutState()) {
   if (!textEl) return;
 
   const liveSession = lockState?.liveSession;
-  const liveLabel = liveSession && liveSession.session_name
-    ? ` (${liveSession.session_name}${liveSession.circuit_short_name ? ' • ' + liveSession.circuit_short_name : ''})`
-    : '';
+  const title = liveSession && liveSession.session_name
+    ? `${liveSession.session_name}${liveSession.circuit_short_name ? ` in ${liveSession.circuit_short_name}` : ''} is under way`
+    : 'New results are paused';
 
   loadingBanner.classList.add('show');
   loadingBanner.style.cursor = 'pointer';
   loadingBanner.title = 'Click to dismiss';
   textEl.innerHTML = `
-    <strong>🔴 Live F1 Session in Progress${liveLabel} — OpenF1 API Locked</strong>
-    <span>OpenF1 restricts live telemetry during active track sessions. Serving cached standings &amp; historical data — full app unlocked! 🏁</span>
+    <strong>${title}</strong>
+    <span>${liveSession?.session_name ? 'New results will appear once the session is over.' : 'Our data source is busy. New results will appear when it is back.'} Everything already loaded still works.</span>
   `;
 
   if (!loadingBanner.dataset.dismissWired) {
@@ -223,7 +223,7 @@ async function applySeasonUpdate({ year, seasonData }) {
       setBannerText(banner, `Loading ${year} results`, `${seasonData.sync_done} of ${seasonData.sync_total} sessions. You can keep browsing.`);
       setBannerProgress(banner, seasonData.sync_total ? seasonData.sync_done / seasonData.sync_total : null);
     } else if (seasonData.is_preliminary) {
-      setBannerText(banner, 'Some results are missing', 'The data source timed out. They will be fetched on your next visit.');
+      setBannerText(banner, 'Some results are missing', 'Our data source did not answer in time. Reload the page later to get the rest.');
       setTimeout(() => banner.classList.remove('show'), 5000);
     } else {
       banner.classList.remove('show');
@@ -353,7 +353,7 @@ async function updateCacheStatus() {
   const stats = await getCacheStats();
   const infoEl = document.getElementById('cache-info');
   if (infoEl) {
-    infoEl.textContent = `💾 ${stats.localStorage} entries cached (${stats.localStorageKB} KB)`;
+    infoEl.textContent = `${(stats.localStorageKB / 1024).toFixed(1)} MB saved on this device`;
   }
 }
 
