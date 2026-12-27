@@ -3,6 +3,7 @@
 // The layout lives in profile-modal.js.
 // =============================================
 
+import { trackOutlines } from './track-outline.js';
 import { getMeetingSessions } from './api.js';
 import { formatDateRange } from './utils.js';
 import { count, esc, isProfileOpen, openProfile } from './profile-modal.js';
@@ -38,9 +39,7 @@ export async function showWeekendTimes(gp) {
   const offset = parseGmtOffset(gp.gmt_offset);
   const frame = {
     color: '#3a3f47',
-    markHtml: gp.circuit_image
-      ? `<img src="${esc(gp.circuit_image)}" alt="" data-img-error="hide">`
-      : '<i class="ic ic-calendar" aria-hidden="true"></i>',
+    markHtml: (await trackOutlines())(gp) || '<i class="ic ic-calendar" aria-hidden="true"></i>',
     name: gp.meeting_name || 'Race weekend',
     subHtml: [[gp.circuit_short_name, gp.country_name].filter(Boolean).join(', '), gp.date_start && gp.date_end ? formatDateRange(gp.date_start, gp.date_end) : '']
       .filter(Boolean).map(s => `<span>${esc(s)}</span>`).join(''),

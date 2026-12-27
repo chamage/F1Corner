@@ -176,7 +176,7 @@
 /* ── Session times of a weekend ── */
 .pf-step + .pf-close { margin-left: auto; }
 .pf-pos.is-mark { width: 150px; }
-.pf-pos.is-mark img { width: 100%; height: 88px; object-fit: contain; filter: invert(1); }
+.pf-pos.is-mark svg { width: 100%; height: 88px; }
 .pf-pos.is-mark .ic { font-size: 2.4rem; }
 .pf-days > div { padding: 12px 0 14px; border-top: 1px solid var(--line); }
 .pf-days h4 { margin: 0 0 4px; font-size: 0.9rem; font-weight: 500; color: var(--text-muted); }
@@ -249,7 +249,7 @@
   .pf-pos.is-word { font-size: 1.4rem; }
   .pf-pos.is-mark { width: 96px; }
   .pf-pos.is-mark ~ .pf-flag { opacity: 0.22; }
-  .pf-pos.is-mark img { height: 60px; }
+  .pf-pos.is-mark svg { height: 60px; }
   .pf-days li { grid-template-columns: 112px 1fr; }
   .pf-track-time { grid-column: 2; }
   .pf-stats.is-timed { grid-template-columns: 1fr 1fr; gap: 18px 10px; }

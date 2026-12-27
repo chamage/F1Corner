@@ -5,6 +5,7 @@
 // Every change applies and saves straight away; Undo replaces a Save button.
 // =============================================
 
+import { ask } from './ask.js';
 import { dbGet, dbSet } from './db.js';
 import { getSeasonData, computeStandingsFromSeason } from './season-data.js';
 import { renderFinishingHeatmap } from './standings.js';
@@ -722,9 +723,15 @@ const ACTIONS = {
   reset: () => edit(s => Object.assign(s, createScenario(base.year))),
   new: () => addVersion(false),
   copy: () => addVersion(true),
-  delete: () => {
-    if (!confirm(`Delete "${version().name}"? This cannot be undone.`)) return;
-    store.versions = store.versions.filter(v => v !== version());
+  delete: async () => {
+    const gone = version();
+    const yes = await ask({
+      title: `Delete “${gone.name}”?`,
+      text: 'All changes in this version are lost. This cannot be undone.',
+      options: [{ value: true, label: 'Delete', danger: true }]
+    });
+    if (!yes || version() !== gone) return;
+    store.versions = store.versions.filter(v => v !== gone);
     switchVersion(store.versions[0].id);
   },
   idea: v => {

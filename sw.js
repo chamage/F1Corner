@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pitcorner-shell-v169'; // v169: v4.5.0 new lap time and position graphs
+const CACHE_NAME = 'pitcorner-shell-v170'; // v170: v4.5.1 own track maps on race cards
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -11,6 +11,7 @@ const STATIC_ASSETS = [
   './js/sw-register.js',
   './js/api.js',
   './js/utils.js',
+  './js/ask.js',
   './js/season-data.js',
   './js/db.js',
   './js/favorites.js',
@@ -23,6 +24,7 @@ const STATIC_ASSETS = [
   './js/race-grid.js',
   './js/race-charts.js',
   './js/race-lines.js',
+  './js/track-outline.js',
   './js/points-race.js',
   './js/race-strategy.js',
   './js/race-overtakes.js',

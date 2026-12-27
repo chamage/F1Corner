@@ -5,6 +5,12 @@
 
 /** [version, date, lines] */
 export const CHANGELOG = [
+  ["v4.5.1", "December 27, 2026", [
+    "Track maps on the race cards all have the same look now. Madrid has one too, and Kuala Lumpur's fits in with the rest.",
+    "Race cards have a new layout with a larger flag and map. They are all the same height, and the winner's bar is in their team's colour.",
+    "Questions such as reloading a race or deleting a What if version now appear in PitCorner's own window instead of the browser's.",
+    "The feedback form says under each field what is missing, and keeps your message if it could not be sent."
+  ]],
   ["v4.5.0", "December 27, 2026", [
     "Lap times start with a new graph: how far everyone was behind the leader, lap by lap. Lap times are one tap away, with smoother lines.",
     "Positions show every driver from the grid to the finish, with a few in colour and the rest in grey. Tap a name to bring it out.",

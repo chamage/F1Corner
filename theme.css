@@ -78,6 +78,41 @@ h1, h2, h3, .section-title, .race-detail-title, .home-title {
 }
 .text-btn:hover { color: var(--text-primary); text-decoration-color: currentColor; }
 
+/* ── Question window (ask.js) ── */
+.ask {
+  width: min(440px, 100vw - 32px);
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 24px;
+  overflow-y: auto;
+  background: var(--panel);
+  color: var(--text-primary);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.6);
+  font-family: 'Archivo', sans-serif;
+}
+.ask::backdrop { background: rgba(4, 4, 8, 0.82); }
+html:has(.ask[open]) { overflow: hidden; scrollbar-gutter: stable; }
+.ask h2 { margin: 0; font-size: 1.3rem; font-weight: 800; line-height: 1.25; overflow-wrap: anywhere; }
+.ask p { margin: 8px 0 0; color: var(--text-secondary); font-size: 0.9rem; line-height: 1.5; }
+.ask button { min-height: 44px; border: 0; border-radius: 8px; color: var(--text-primary); font: 700 0.9rem 'Archivo', sans-serif; cursor: pointer; }
+.ask-foot { display: flex; justify-content: flex-end; gap: 10px; margin-top: 24px; }
+.ask-foot button { padding: 0 20px; background: var(--text-primary); color: var(--page); }
+.ask-foot .ask-no { background: var(--raised); color: var(--text-primary); }
+.ask-foot .is-danger { background: var(--f1-red); color: #fff; }
+.ask-list { display: grid; gap: 10px; margin-top: 20px; }
+.ask-list button { display: grid; gap: 4px; padding: 14px 16px; background: var(--raised); text-align: left; }
+.ask-list small { color: var(--text-secondary); font-size: 0.82rem; font-weight: 400; line-height: 1.4; }
+@media (hover: hover) {
+  .ask-foot button:hover { filter: brightness(0.9); }
+  .ask-foot .ask-no:hover, .ask-list button:hover { filter: none; background: var(--line); }
+}
+@media (max-width: 480px) {
+  .ask-foot button { flex: 1; }
+}
+.fb-error { margin: 6px 0 0; color: #ff6b63; font-size: 0.8rem; font-weight: 600; line-height: 1.4; }
+
 /* ── Top bar ── */
 .nav { background: var(--page); border-bottom: 1px solid var(--border-subtle); }
 .nav-inner { max-width: 1320px; }
@@ -304,14 +339,28 @@ h1, h2, h3, .section-title, .race-detail-title, .home-title {
 .chart-tooltip { background: var(--raised) !important; border: 0 !important; }
 /* ── Races ── */
 .calendar-header-bar { align-items: flex-end; }
-.race-card { flex-basis: 224px; background: var(--panel); border: 0; border-radius: 8px; box-shadow: inset 0 0 0 1px transparent; }
-.race-card:hover { transform: none; background: var(--raised); box-shadow: none; }
-.race-card.active { box-shadow: inset 0 0 0 2px var(--text-primary); }
-.race-card.current::before { content: 'This weekend'; font-size: 0.8rem; }
-.race-card.upcoming { opacity: 1; }
-.race-card-name { font-size: 1.08rem; font-weight: 750; }
-.race-card-round, .race-card-status { font-size: 0.8rem !important; font-weight: 600; color: var(--text-muted) !important; background: none !important; border: 0 !important; padding: 0 !important; }
-.race-card-location { color: var(--text-secondary); }
+.race-card { position: relative; display: flex; flex: 0 0 240px; flex-direction: column; overflow: hidden; scroll-snap-align: start; border-radius: 8px; background: var(--panel); cursor: pointer; transition: background 150ms; }
+.race-card:hover { background: var(--raised); }
+.race-card.active::after { content: ''; position: absolute; inset: 0; z-index: 3; border: 2px solid var(--text-primary); border-radius: inherit; pointer-events: none; }
+.race-card-top { position: relative; display: grid; place-items: center; height: 142px; }
+.race-card-flag-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.5; -webkit-mask-image: linear-gradient(#000 62%, transparent); mask-image: linear-gradient(#000 62%, transparent); transition: opacity 250ms; }
+.race-card:hover .race-card-flag-bg { opacity: 0.68; }
+.track-outline { overflow: visible; fill: none; stroke: #fff; stroke-width: 2.5px; stroke-linejoin: round; }
+.track-outline path { vector-effect: non-scaling-stroke; }
+.track-outline path:first-child { stroke: rgba(17, 19, 22, 0.75); stroke-width: 7px; }
+.race-card .track-outline { position: relative; width: 148px; height: 98px; pointer-events: none; }
+.race-card-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; padding: 6px 14px 14px; }
+.race-card-line { display: flex; justify-content: space-between; gap: 10px; font-size: 0.82rem; color: var(--text-secondary); white-space: nowrap; }
+.race-card-name, .race-card-place, .race-card-who > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.race-card-name { font-size: 1.2rem; font-weight: 750; line-height: 1.3; }
+.race-card-sprint { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; color: #c79bff; }
+.race-card-foot { display: flex; align-items: stretch; height: 52px; margin-top: auto; background: var(--raised); }
+.race-card:hover .race-card-foot { background: var(--line); }
+.race-card-mark { display: grid; place-items: center; flex: 0 0 46px; background: var(--team, var(--line)); color: var(--on, var(--text-primary)); font-size: 1.1rem; }
+.race-card-who { display: grid; align-content: center; min-width: 0; padding: 0 12px; }
+.race-card-who b { font-size: 0.98rem; font-weight: 700; line-height: 1.25; }
+.race-card-who small { font-size: 0.8rem; line-height: 1.25; color: var(--text-secondary); }
+.race-card.current .is-open .race-card-mark { background: var(--f1-red); color: #fff; }
 .session-pill-btn { min-height: 38px; background: var(--raised) !important; border: 0 !important; box-shadow: none !important; border-radius: 6px !important; color: var(--text-secondary) !important; }
 .session-pill-btn.active { background: var(--f1-red) !important; color: #fff !important; }
 .race-weather-bar { background: none; border: 0; box-shadow: none; padding: 0; }

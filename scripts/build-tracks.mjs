@@ -7,6 +7,7 @@
 //   node scripts/build-tracks.mjs 7 46       only these circuits
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { buildTrack, speedsOf } from './track-shape.mjs';
+import { writeOutlines } from './track-outlines.mjs';
 
 const DATA = process.env.OUT_DIR || 'data';
 const OUT = `${DATA}/tracks`;
@@ -92,3 +93,4 @@ for (const [circuit, sessions] of circuits) {
   }
   await writeFile(`${OUT}/index.json`, `${JSON.stringify(index)}\n`);
 }
+await writeOutlines(OUT);

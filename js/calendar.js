@@ -3,9 +3,11 @@
 // Uses compiled season data (shared)
 // =============================================
 
+import { trackOutlines } from './track-outline.js';
+import { esc, surname } from './profile-modal.js';
 import { getMeetings } from './api.js';
 import { getSeasonData } from './season-data.js';
-import { isPast, isThisWeek, formatDateRange, $ } from './utils.js';
+import { isPast, isThisWeek, formatDateRange, getTeamColor, textOn, $ } from './utils.js';
 import { showWeekendTimes } from './weekend-times.js';
 
 let onRaceSelect = null;
@@ -79,7 +81,7 @@ function applyCalendarFilter() {
   const cards = container.querySelectorAll('.race-card');
   cards.forEach(card => {
     const isUpcoming = card.classList.contains('upcoming');
-    const hasSprint = Boolean(card.querySelector('.race-card-sprint-pill'));
+    const hasSprint = Boolean(card.querySelector('.race-card-sprint'));
 
     let visible = true;
     if (currentCalendarFilter === 'completed') {
@@ -190,25 +192,12 @@ export async function initCalendar(year) {
   }
 
   try {
-    const [meetings, seasonData] = await Promise.all([
+    const [meetings, seasonData, outlineOf] = await Promise.all([
       getMeetings(year),
       getSeasonData(year), // already compiled from standings
+      trackOutlines(),
     ]);
     if (loadId !== calendarLoadId) return;
-
-    // Swap 2026 Spanish GP (Madrid) and Barcelona GP (Catalunya) track maps if mismatched in the API
-    if (year === 2026) {
-      const spanishGP = meetings.find(m => m.meeting_name && m.meeting_name.includes('Spanish'));
-      const barcelonaGP = meetings.find(m => m.meeting_name && m.meeting_name.includes('Barcelona'));
-      // The meetings list is cached and shared, so only ever swap it once
-      if (spanishGP && barcelonaGP && !spanishGP._circuitSwapped) {
-        spanishGP._circuitSwapped = true;
-        const tempImg = spanishGP.circuit_image;
-        spanishGP.circuit_image = barcelonaGP.circuit_image;
-        barcelonaGP.circuit_image = tempImg;
-        console.log('[Calendar] Swapped 2026 Spanish GP and Barcelona GP circuit outlines to correct Madrid/Barcelona mismatch.');
-      }
-    }
 
     // Filter to Grand Prix events that are not cancelled
     const gps = meetings.filter(m =>
@@ -230,8 +219,9 @@ export async function initCalendar(year) {
       const winnerAcronym = raceDriver ? raceDriver.name_acronym : null;
       const winnerInfo = winnerAcronym ? seasonData.drivers.get(winnerAcronym) : null;
       winners.set(race.meeting_key, {
-        name: winnerInfo ? winnerInfo.name_acronym : `#${winnerNum}`,
-        fullName: winnerInfo ? winnerInfo.full_name : `#${winnerNum}`,
+        name: winnerInfo || raceDriver ? surname(winnerInfo || raceDriver) : `#${winnerNum}`,
+        team: raceDriver?.team_name || '',
+        color: getTeamColor(raceDriver?.team_colour)
       });
     }
 
@@ -250,7 +240,8 @@ export async function initCalendar(year) {
       card.dataset.meetingKey = gp.meeting_key;
       card.tabIndex = 0;
       card.setAttribute('role', 'button');
-      card.setAttribute('aria-label', `Round ${i + 1}, ${gp.meeting_name}`);
+      card.setAttribute('aria-label', `Round ${i + 1}, ${gp.meeting_name}${winner ? `, won by ${winner.name}` : ''}`);
+      card.title = `${gp.circuit_short_name}, ${gp.country_name}`;
       if (raceSession) card.dataset.sessionKey = raceSession.session_key;
 
       // Render country flag as full-bleed background
@@ -258,36 +249,25 @@ export async function initCalendar(year) {
         ? `<img class="race-card-flag-bg" src="${gp.country_flag}" alt="${gp.country_code}" loading="lazy">`
         : '';
 
-      // Render circuit outline overlay in center if available (hide on error, no map fallback)
-      const circuitImg = gp.circuit_image
-        ? `<img class="race-card-circuit" src="${gp.circuit_image}" alt="${gp.circuit_short_name}" loading="lazy" data-img-error="hide">`
-        : '';
-
-      const sprintBadgeHtml = isSprint
-        ? `<span class="race-card-sprint-pill"><i class="ic ic-sprint" aria-hidden="true"></i> Sprint</span>`
-        : '';
-
-      const winnerHtml = winner
-        ? `<div class="race-card-winner"><span class="trophy" style="display:inline-flex;align-items:center;"><i class="ic ic-trophy" style="color: #ffd700; margin-right: 4px;" aria-hidden="true"></i></span><span class="winner-name">${winner.fullName}</span></div>`
-        : `<div class="race-card-upcoming-cta"><span>${completed
-            ? '<i class="ic ic-analysis" aria-hidden="true"></i> View results'
-            : '<i class="ic ic-clock" aria-hidden="true"></i> View schedule'}</span><i class="ic ic-next" aria-hidden="true"></i></div>`;
+      // The bar at the bottom: who won, or what a click opens
+      const mark = winner ? 'trophy' : completed || hasStarted ? 'analysis' : 'clock';
+      const [title, note] = winner ? [winner.name, winner.team]
+        : current && !completed ? ['This weekend', hasStarted ? 'Results so far' : 'Session times']
+        : completed ? ['Results', 'Winner not known yet'] : ['Upcoming', 'Session times'];
 
       card.innerHTML = `
-        <div class="race-card-header">
+        <div class="race-card-top">
           ${flagBg}
-          ${circuitImg}
-          ${sprintBadgeHtml}
+          ${outlineOf(gp)}
         </div>
         <div class="race-card-body">
-          <div class="race-card-round-row">
-            <span class="race-card-round">Round ${i + 1}</span>
-            ${completed ? '<span class="race-card-status done">Finished</span>' : ''}
-          </div>
-          <div class="race-card-name">${gp.meeting_name.replace(' Grand Prix', ' GP')}</div>
-          <div class="race-card-location">${gp.circuit_short_name}, ${gp.country_name}</div>
-          <div class="race-card-date">${formatDateRange(gp.date_start, gp.date_end)}</div>
-          ${winnerHtml}
+          <div class="race-card-line"><span>Round ${i + 1}</span>${isSprint ? '<span class="race-card-sprint"><i class="ic ic-sprint" aria-hidden="true"></i>Sprint</span>' : ''}</div>
+          <div class="race-card-name">${esc(gp.meeting_name.replace(' Grand Prix', ' GP'))}</div>
+          <div class="race-card-line"><span class="race-card-place">${esc(gp.circuit_short_name)}</span><span>${formatDateRange(gp.date_start, gp.date_end)}</span></div>
+        </div>
+        <div class="race-card-foot${winner ? '' : ' is-open'}"${winner ? ` style="--team:${winner.color};--on:${textOn(winner.color)}"` : ''}>
+          <span class="race-card-mark"><i class="ic ic-${mark}" aria-hidden="true"></i></span>
+          <span class="race-card-who"><b>${esc(title)}</b><small>${esc(note)}</small></span>
         </div>
       `;
 

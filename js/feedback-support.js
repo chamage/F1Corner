@@ -4,6 +4,7 @@
 // =============================================
 
 import { $ } from './utils.js';
+import { ask } from './ask.js';
 import { esc } from './profile-modal.js';
 import { CHANGELOG, ROADMAP } from './changelog.js';
 
@@ -22,9 +23,6 @@ const FEEDBACK_CONFIG = {
 
 function ensureOverlay() {
   if (overlay) {
-    // The clear-cache dialog narrows this shared modal; restore the normal width for the others
-    const shared = document.getElementById('feedback-modal');
-    if (shared) shared.style.maxWidth = '580px';
     return overlay;
   }
   overlay = document.getElementById('feedback-modal-overlay');
@@ -109,7 +107,7 @@ export function showFeedbackModal() {
         Found a bug or missing something? Tell us.
       </p>
 
-      <form id="feedback-form" class="feedback-form">
+      <form id="feedback-form" class="feedback-form" novalidate>
         <div class="feedback-group">
           <label class="feedback-label">Rating <span style="color:var(--f1-red);">*</span></label>
           <div class="rating-stars" id="feedback-stars">
@@ -119,7 +117,6 @@ export function showFeedbackModal() {
             <i class="ic ic-star rating-star" data-rating="4"></i>
             <i class="ic ic-star rating-star" data-rating="5"></i>
           </div>
-          <div id="fb-rating-error" style="color:var(--f1-red);font-size:0.75rem;margin-top:2px;display:none;font-weight:600;"><i class="ic ic-alert" aria-hidden="true"></i> Please select a star rating.</div>
         </div>
 
         <div class="feedback-group">
@@ -188,20 +185,46 @@ export function showFeedbackModal() {
     star.addEventListener('click', () => {
       activeRating = parseInt(star.dataset.rating);
       highlightStars(stars, activeRating);
-      const ratingErr = document.getElementById('fb-rating-error');
-      if (ratingErr) ratingErr.style.display = 'none';
+      clearError(starsContainer);
     });
   });
 
-  // Wire form submission
+  // Wire form submission. Problems are written under the field they belong to.
   const form = document.getElementById('feedback-form');
+  const clearError = field => {
+    const group = field.closest('.feedback-group') || field.parentElement;
+    group.querySelector('.fb-error')?.remove();
+    field.removeAttribute('aria-invalid');
+  };
+  const showError = (field, text) => {
+    clearError(field);
+    const note = document.createElement('p');
+    note.className = 'fb-error';
+    note.setAttribute('role', 'alert');
+    note.textContent = text;
+    (field.closest('.feedback-group') || field.parentElement).append(note);
+    if (field.matches('input, select, textarea')) field.setAttribute('aria-invalid', 'true');
+  };
+  form.addEventListener('input', e => clearError(e.target));
+
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
 
-    // Validate star rating selection
-    if (activeRating === 0) {
-      const ratingErr = document.getElementById('fb-rating-error');
-      if (ratingErr) ratingErr.style.display = 'block';
+    const field = id => document.getElementById(id);
+    const problems = [
+      [starsContainer, !activeRating, 'Choose a rating.'],
+      [field('fb-category'), !field('fb-category').value, 'Choose a category.'],
+      [field('fb-message'), !field('fb-message').value.trim(), 'Write a message.'],
+      [field('fb-email'), !field('fb-email').validity.valid, 'This does not look like an email address. Correct it or leave it empty.'],
+      [field('fb-privacy-consent'), !field('fb-privacy-consent').checked, 'Tick this box to send your feedback.']
+    ].filter(([el, wrong, text]) => {
+      if (wrong) showError(el, text);
+      else clearError(el);
+      return wrong;
+    });
+    if (problems.length) {
+      problems[0][0].focus();
+      problems[0][0].closest('.feedback-group').scrollIntoView({ block: 'nearest' });
       return;
     }
 
@@ -209,12 +232,11 @@ export function showFeedbackModal() {
     const message = document.getElementById('fb-message').value.trim();
     const email = document.getElementById('fb-email').value.trim();
 
-    if (!category || !message) return;
-
     // Show submitting state on the button to prevent duplicate clicks
     const submitBtn = form.querySelector('.feedback-submit-btn');
     const originalBtnHtml = submitBtn.innerHTML;
     submitBtn.disabled = true;
+    form.querySelector('.fb-unsent')?.remove();
     submitBtn.innerHTML = '<i class="ic ic-spinner ic-spin" style="margin-right: 6px;" aria-hidden="true"></i>Sending...';
 
     const payload = {
@@ -292,7 +314,8 @@ export function showFeedbackModal() {
       // Graceful error recovery: restore button so user can retry
       submitBtn.disabled = false;
       submitBtn.innerHTML = originalBtnHtml;
-      alert('Your feedback could not be sent. Check your connection and try again.');
+      submitBtn.insertAdjacentHTML('beforebegin', '<p class="fb-error fb-unsent" role="alert">Your feedback could not be sent. What you wrote is still here. Check your connection and try again.</p>');
+      form.querySelector('.fb-unsent').scrollIntoView({ block: 'nearest' });
     }
   });
 
@@ -512,96 +535,16 @@ export function initFeedbackSupport() {
   }
 }
 
-/**
- * Launch the Clear Cache choice and confirmation modal
- */
-export function showClearCacheModal(year, onClearSeason, onClearAll) {
-  ensureOverlay();
-  const modal = document.getElementById('feedback-modal');
-  modal.style.maxWidth = '500px';
-  modal.innerHTML = `
-    <button class="driver-modal-close" id="fbm-close" aria-label="Close">✕</button>
-    <div style="padding: var(--space-xl) var(--space-lg); font-family:'Archivo', sans-serif; position: relative; z-index: 5;">
-      <h2 style="font-weight: 800; font-size: 1.5rem; color: var(--text-primary); margin-bottom: 8px; display:flex; align-items:center; gap:10px;">
-        <i class="ic ic-trash" aria-hidden="true"></i> Clear saved data
-      </h2>
-      <p style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 24px; line-height: 1.5;">
-        PitCorner saves results on your device to load faster. Clear them if something looks wrong; they download again when needed.
-      </p>
-
-      <div style="display:flex; flex-direction:column; gap:16px;">
-        <!-- Option 1: Current Season Only -->
-        <div class="cache-option-card" id="clear-season-opt" style="border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: var(--space-md); cursor:pointer; transition: all var(--transition-fast); background: rgba(255,255,255,0.01); box-sizing: border-box;">
-          <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom: 6px; flex-wrap: wrap; gap: 8px;">
-            <strong style="color: var(--text-primary); font-size: 0.95rem; display:flex; align-items:center; gap:8px;">
-              <i class="ic ic-calendar" aria-hidden="true"></i> Only the ${year} season
-            </strong>
-            <span class="changelog-tag improved" style="margin: 0; padding: 2px 6px; font-size: 0.74rem;">Recommended</span>
-          </div>
-          <p style="font-size: 0.78rem; color: var(--text-muted); line-height: 1.4; margin: 0;">
-            Other seasons stay saved.
-          </p>
-        </div>
-
-        <!-- Option 2: Full Wiping -->
-        <div class="cache-option-card" id="clear-all-opt" style="border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: var(--space-md); cursor:pointer; transition: all var(--transition-fast); background: rgba(255,255,255,0.01); box-sizing: border-box;">
-          <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom: 6px;">
-            <strong style="color: var(--text-primary); font-size: 0.95rem; display:flex; align-items:center; gap:8px;">
-              <i class="ic ic-stack" aria-hidden="true"></i> All seasons
-            </strong>
-          </div>
-          <p style="font-size: 0.78rem; color: var(--text-muted); line-height: 1.4; margin: 0;">
-            Everything downloads again, so the next visit is slower. Your What if versions are kept.
-          </p>
-        </div>
-      </div>
-
-      <div style="display:flex; align-items:center; justify-content:flex-end; gap:12px; margin-top: var(--space-xl);">
-        <button id="cache-cancel-btn" class="nav-action-btn" style="padding: 10px 18px; font-size: 0.85rem; border-radius: var(--radius-sm); border: 1px solid var(--border-subtle); background:transparent; color: var(--text-secondary); cursor:pointer; font-weight: 600;">
-          Cancel
-        </button>
-      </div>
-    </div>
-  `;
-
-  const closeBtn = document.getElementById('fbm-close');
-  const cancelBtn = document.getElementById('cache-cancel-btn');
-  const seasonOpt = document.getElementById('clear-season-opt');
-  const allOpt = document.getElementById('clear-all-opt');
-
-  const close = () => {
-    closeModal();
-  };
-
-  closeBtn.addEventListener('click', close);
-  cancelBtn.addEventListener('click', close);
-
-  // Add hover effects dynamically
-  [seasonOpt, allOpt].forEach(opt => {
-    opt.addEventListener('mouseenter', () => {
-      opt.style.borderColor = 'var(--f1-red)';
-      opt.style.background = 'rgba(225, 6, 0, 0.03)';
-      opt.style.transform = 'translateY(-1px)';
-      opt.style.boxShadow = '0 4px 15px rgba(225, 6, 0, 0.08)';
-    });
-    opt.addEventListener('mouseleave', () => {
-      opt.style.borderColor = 'var(--border-subtle)';
-      opt.style.background = 'rgba(255,255,255,0.01)';
-      opt.style.transform = 'translateY(0)';
-      opt.style.boxShadow = 'none';
-    });
+/** Asks which saved data to clear */
+export async function showClearCacheModal(year, onClearSeason, onClearAll) {
+  const choice = await ask({
+    title: 'Clear saved data',
+    text: 'PitCorner saves results on your device to load faster. Clear them if something looks wrong; they download again when needed.',
+    options: [
+      { value: 'season', label: `Only the ${year} season`, note: 'Usually enough. Other seasons stay saved.' },
+      { value: 'all', label: 'All seasons', note: 'Everything downloads again, so the next visit is slower. Your What if versions are kept.' }
+    ]
   });
-
-  seasonOpt.addEventListener('click', () => {
-    close();
-    onClearSeason();
-  });
-
-  allOpt.addEventListener('click', () => {
-    close();
-    onClearAll();
-  });
-
-  document.body.style.overflow = 'hidden';
-  overlay.classList.add('open');
+  if (choice === 'season') onClearSeason();
+  else if (choice === 'all') onClearAll();
 }

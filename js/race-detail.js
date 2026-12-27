@@ -9,6 +9,7 @@ import { formatLapTime, getTeamColor, isPast, buildDriverMap, $ } from './utils.
 import { renderTelemetry, stopTelemetry } from './telemetry.js';
 import { hasTrack, renderTrack, stopTrack } from './track-view.js';
 import { setStandingsRound } from './standings.js';
+import { ask } from './ask.js';
 import { isProfileOpen, surname } from './profile-modal.js';
 import { openRaceDriver, openRaceDriverError, openRaceDriverLoading } from './race-driver.js';
 import { loadPhotos, withPhotos } from './driver-photos.js';
@@ -1036,13 +1037,17 @@ export async function loadRaceDetail(sessionKey, meetingInfo, { scroll = true } 
     menu.hidden = false;
     menu.open = false;
     menu.querySelector('[data-act="standings"]').hidden = !showStandings;
-    menu.onclick = e => {
+    menu.onclick = async e => {
       const act = e.target.closest('[data-act]')?.dataset.act;
       if (!act) return;
       menu.open = false;
       if (act === 'times') showWeekendTimes(meetingInfo);
       else if (act === 'standings') showStandings();
-      else if (confirm(`Download the ${meetingInfo.meeting_name} again? Use this if results look wrong or incomplete. It can take a minute.`)) reloadRace();
+      else if (await ask({
+        title: `Reload the ${meetingInfo.meeting_name}?`,
+        text: 'Use this if results look wrong or incomplete. The weekend downloads again, which can take a minute.',
+        options: [{ value: true, label: 'Reload' }]
+      })) reloadRace();
     };
 
     const reloadRace = async () => {
@@ -1055,8 +1060,13 @@ export async function loadRaceDetail(sessionKey, meetingInfo, { scroll = true } 
         await loadRaceDetail(sessionKey, meetingInfo);
       } catch (err) {
         console.error('[Race Detail] Reload failed:', err);
-        alert('The data could not be reloaded. Please try again.');
         renderTab();
+        if (await ask({
+          title: `The ${meetingInfo.meeting_name} could not be reloaded`,
+          text: 'Check your connection and try again.',
+          no: 'Close',
+          options: [{ value: true, label: 'Try again' }]
+        })) reloadRace();
       }
     };
 
