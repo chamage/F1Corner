@@ -31,6 +31,7 @@ let undoStack = [];
 let redoStack = [];
 let odds = null;       // null | { progress } | result of runTitleOdds
 let oddsRun = 0;
+let oddsFrom = null;   // { from, chaos } picked in the odds tab; null: as set under Season
 
 const ui = { panel: 'season', view: 'standings', table: 'drivers', chart: 'yours', session: '', picked: null, extraSessions: new Map() };
 
@@ -56,6 +57,7 @@ export async function initAltHistory(newYear) {
   const isSync = newYear === year && store;
   if (!isSync) {
     year = null;
+    oddsFrom = null;
     root.classList.add('is-loading');
   }
   try {
@@ -497,8 +499,12 @@ function renderFinishes() {
 }
 
 function oddsView() {
-  const start = scenario().sim.mode === 'off' ? defaultSimStart() : Math.min(scenario().sim.from, base.rounds.length);
-  const intro = `<p class="wi-odds-intro">Plays the season from round ${start} on 1,000 times, with your changes and rules, and counts who wins the title. You can set the starting round under Season.</p>`;
+  const { from, chaos } = oddsSim();
+  const intro = `<p class="wi-odds-intro">Plays the rest of the season 1,000 times, with your changes and rules, and counts who wins the title.</p>
+    <div class="wi-odds-set">
+      <label>Start from ${select('odds-from', 'Play from round', base.rounds.filter(r => r.round <= base.lastRun + 1).map(r => [r.round, `Round ${r.round}, ${r.name}`]), from)}</label>
+      <label>Surprises ${select('odds-chaos', 'How many surprises', [[1, 'Few'], [2, 'Some'], [3, 'Many']], chaos)}</label>
+    </div>`;
   if (!odds) return `${intro}${button('odds', 'Run 1,000 seasons', 'wi-btn wi-primary', base.lastRun ? '' : 'disabled')}`;
   if (odds.progress !== undefined) return `${intro}<progress class="wi-progress" max="1" value="${odds.progress}">${Math.round(odds.progress * 100)}%</progress>`;
   const rows = odds[ui.table];
@@ -508,10 +514,17 @@ function oddsView() {
   }).join('')}</ul><p class="wi-note">Based only on finishing positions and retirements, so treat it as a rough guess.</p>`;
 }
 
+/** Where the odds start: what was picked in the tab, or what the version itself simulates */
+function oddsSim() {
+  const { sim } = scenario();
+  const from = oddsFrom?.from ?? (sim.mode === 'off' ? defaultSimStart() : sim.from);
+  return { ...sim, from: Math.min(from, base.rounds.length), chaos: oddsFrom?.chaos ?? sim.chaos };
+}
+
 async function startOdds() {
   const run = ++oddsRun;
   const playing = scenario();
-  const sim = playing.sim.mode === 'off' ? { ...playing.sim, from: defaultSimStart() } : playing.sim;
+  const sim = oddsSim();
   odds = { progress: 0 };
   renderResults();
   const outcome = await runTitleOdds(base, { ...structuredClone(playing), sim }, {
@@ -755,6 +768,10 @@ function onChange(field, el) {
     version().name = value.trim() || 'My version';
     save();
     renderHead();
+  } else if (field === 'odds-from' || field === 'odds-chaos') {
+    oddsFrom = { ...oddsSim(), [tail]: Number(value) };
+    if (odds) startOdds(); // already running or shown: do it again from there
+    else renderResults();
   } else if (field === 'version') {
     if (value) switchVersion(value);
   } else if (/^c\d+$/.test(head)) {

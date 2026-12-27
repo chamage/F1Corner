@@ -334,6 +334,8 @@ function simulate(sessions, sim, lastRunLineup, random) {
   const pace = measureForm(source);
   const lastRace = [...source].reverse().find(s => !s.isSprint) || source[source.length - 1];
   const spread = [0, 1.8, 3.4, 6][sim.chaos];
+  // Nobody knows exactly how good a car will be from here on: every season played for the odds draws its own form
+  if (sim.drift) for (const p of pace.values()) p.finish += bell(random) * sim.drift;
 
   return sessions.map(s => {
     // Races still to come are always played, also when only their sprint has been run
@@ -645,24 +647,39 @@ export function runScenario(base, scenario, quick = false) {
   };
 }
 
-/** Share of simulated seasons each driver and team wins. Runs a slice at a time to keep the page responsive. */
+// Finishing places a driver's form may differ from what past races say. Of 0 to 3, this came closest to
+// the real champions of 2010 to 2026: drivers given more than 80% won the title 98% of the time.
+export const FORM_DRIFT = 1;
+
+/**
+ * Share of simulated seasons each driver and team wins, and the points most of those seasons give them.
+ * Runs a slice at a time to keep the page responsive.
+ */
 export async function runTitleOdds(base, scenario, { runs = 1000, onProgress, isCancelled } = {}) {
   const drivers = new Map();
   const teams = new Map();
+  const totals = { drivers: new Map(), teams: new Map() };
   let done = 0;
   while (done < runs) {
     const until = performance.now() + 40;
     while (done < runs && performance.now() < until) {
-      const result = runScenario(base, { ...scenario, sim: { ...scenario.sim, mode: 'random', seed: done + 1 } }, true);
+      const result = runScenario(base, { ...scenario, sim: { ...scenario.sim, mode: 'random', drift: FORM_DRIFT, seed: done + 1 } }, true);
       const [d, t] = [result.drivers[0]?.id, result.teams[0]?.id];
       if (d) drivers.set(d, (drivers.get(d) || 0) + 1);
       if (t) teams.set(t, (teams.get(t) || 0) + 1);
+      for (const kind of ['drivers', 'teams']) for (const r of result[kind]) {
+        if (!totals[kind].has(r.id)) totals[kind].set(r.id, []);
+        totals[kind].get(r.id).push(r.total);
+      }
       done++;
     }
     onProgress?.(done / runs);
     await new Promise(resolve => setTimeout(resolve));
     if (isCancelled?.()) return null;
   }
-  const toShare = map => [...map].map(([id, n]) => ({ id, share: n / runs })).sort((a, b) => b.share - a.share);
-  return { runs, drivers: toShare(drivers), teams: toShare(teams) };
+  const toShare = (map, all) => [...map].map(([id, n]) => {
+    const points = all.get(id).sort((a, b) => a - b);
+    return { id, share: n / runs, low: points[Math.floor(points.length * 0.1)], high: points[Math.floor(points.length * 0.9)] };
+  }).sort((a, b) => b.share - a.share);
+  return { runs, drivers: toShare(drivers, totals.drivers), teams: toShare(teams, totals.teams) };
 }

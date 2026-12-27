@@ -9,8 +9,10 @@ import { getCarData, getCarLocation, isApiLocked } from './api.js';
 import { formatLapTime, getTeamColor } from './utils.js';
 
 const POINTS = 400;   // readings per lap after lining both cars up by distance
+const GRID = Array.from({ length: POINTS });
 const SECTIONS = 24;  // pieces of track on the map
 const FULL_THROTTLE = 98;
+const FROZEN = 3;    // seconds at exactly the same speed
 const EVEN = 0.01;    // seconds; smaller differences than this are below what the data can show
 const EVEN_COLOR = '#7d848e';
 
@@ -66,6 +68,13 @@ export function buildTrace(lap, carData) {
   if (rows.length < 30) return null;
   if (rows[0].t > 3 || rows[rows.length - 1].t < dur - 3) return null;
   if (rows.some((r, i) => i > 0 && r.t - rows[i - 1].t > 4 && r.t > 0 && rows[i - 1].t < dur)) return null;
+  // Now and then the feed freezes and repeats one speed for seconds, which would shift everything after it.
+  // (Slower than 100 km/h a steady speed is real: the pit lane.)
+  let since = 0;
+  for (let i = 1; i < rows.length; i++) {
+    if (rows[i].v !== rows[i - 1].v) since = i;
+    else if (rows[i].v > 100 && rows[i].t - rows[since].t > FROZEN) return null;
+  }
 
   const ts = rows.map(r => r.t), vs = rows.map(r => r.v);
   // Exactly from the start to the end of the lap
@@ -103,6 +112,30 @@ export function buildTrace(lap, carData) {
   };
 }
 
+/**
+ * Distance worked out from speed drifts by a few metres over a lap, which is a lot of time in a slow corner.
+ * The official sector times are exact: both cars were at the same spot when they crossed those lines,
+ * so stretch both laps a little to make that true.
+ */
+export function lineUp(traces, laps) {
+  const [a, b] = traces;
+  const places = GRID.map((_, i) => i / (POINTS - 1));
+  const linesOf = (trace, lap) => {
+    const s1 = lap.duration_sector_1, s2 = lap.duration_sector_2;
+    return s1 > 0 && s2 > 0 && s1 + s2 < lap.lap_duration ? [s1, s1 + s2].map(t => interpolate(trace.time, places, t)) : null;
+  };
+  const la = linesOf(a, laps[0]), lb = linesOf(b, laps[1]);
+  // More than about 2% of a lap apart is not drift but a wrong sector time
+  if (!la || !lb || la.some((v, i) => Math.abs(v - lb[i]) > 0.02)) return traces;
+  const shared = [0, ...la.map((v, i) => (v + lb[i]) / 2), 1];
+  return [[a, la], [b, lb]].map(([trace, own]) => {
+    const from = places.map(p => interpolate(shared, [0, ...own, 1], p));
+    const smooth = key => from.map(p => interpolate(places, trace[key], p));
+    const steps = key => from.map(p => trace[key][Math.round(p * (POINTS - 1))]);
+    return { ...trace, time: smooth('time'), speed: smooth('speed'), throttle: smooth('throttle'), brake: steps('brake'), gear: steps('gear') };
+  });
+}
+
 /** Track shape, one point per grid step, from the car's position readings. */
 export function buildPath(lap, trace, location) {
   const start = ms(lap.date_start);
@@ -129,7 +162,7 @@ export function compareTraces(a, b) {
   return { gap, sections, total: (a.total + b.total) / 2 };
 }
 
-function pairColors(a, b) {
+export function pairColors(a, b) {
   const rgb = (h) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
   const [x, y] = [rgb(a), rgb(b)];
   const apart = Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]);
@@ -362,7 +395,7 @@ async function loadAndShow(container, view, { lapA, lapB, names, colors, again }
   const [carA, carB, locA] = await Promise.all([get(getCarData, lapA), get(getCarData, lapB), get(getCarLocation, lapA)]);
   if (id !== loadId || !body.isConnected) return;
 
-  const a = buildTrace(lapA, carA), b = buildTrace(lapB, carB);
+  let a = buildTrace(lapA, carA), b = buildTrace(lapB, carB);
   if (!a || !b) {
     const side = !a ? 0 : 1;
     const missing = lapA.driver_number === lapB.driver_number ? names[side].toLowerCase() : `${names[side]}, lap ${[lapA, lapB][side].lap_number}`;
@@ -373,12 +406,15 @@ async function loadAndShow(container, view, { lapA, lapB, names, colors, again }
     return;
   }
 
+  const own = { a, b }; // the map needs the readings as they were
+  [a, b] = lineUp([a, b], [lapA, lapB]);
+
   // Both cars drove the same track, so either one's positions can draw the map
-  let path = buildPath(lapA, a, locA);
+  let path = buildPath(lapA, own.a, locA);
   if (!path) {
     const locB = await get(getCarLocation, lapB);
     if (id !== loadId || !body.isConnected) return;
-    path = buildPath(lapB, b, locB);
+    path = buildPath(lapB, own.b, locB);
   }
 
   const cmp = compareTraces(a, b);

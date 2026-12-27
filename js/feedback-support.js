@@ -469,6 +469,22 @@ export function showChangelogModal() {
               </li>
               <li class="changelog-item">
                 <span class="changelog-tag new">New</span>
+                <span>3D track: race pages from 2023 on show the circuit with its real hills. Turn it around, ride along, or run any two laps of the weekend against each other.</span>
+              </li>
+              <li class="changelog-item">
+                <span class="changelog-tag new">New</span>
+                <span>Title odds in Standings: how likely everyone was to win the title after each round. You can also play the rest of the season yourself.</span>
+              </li>
+              <li class="changelog-item">
+                <span class="changelog-tag fixed">Fixed</span>
+                <span>Title odds in What if now have their own starting round, in the same tab.</span>
+              </li>
+              <li class="changelog-item">
+                <span class="changelog-tag improved">Improved</span>
+                <span>Telemetry gaps now follow the official sector times, and laps with frozen speed readings are left out.</span>
+              </li>
+              <li class="changelog-item">
+                <span class="changelog-tag new">New</span>
                 <span>Team cars in the team pop-ups and team logos in the Teams standings, from 2019 on.</span>
               </li>
               <li class="changelog-item">

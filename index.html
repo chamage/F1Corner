@@ -207,6 +207,7 @@
           <div class="standings-view-toggle">
             <button class="active" id="standings-view-table-btn" title="View Standings Table"><i class="ic ic-list" aria-hidden="true"></i>Table</button>
             <button id="standings-view-heatmap-btn" title="How often each driver finished in each position"><i class="ic ic-matrix" aria-hidden="true"></i>Finishes</button>
+            <button id="standings-view-odds-btn" title="Who was going to win the title, round by round"><i class="ic ic-dice" aria-hidden="true"></i>Title odds</button>
           </div>
         </div>
 
@@ -259,6 +260,10 @@
           <div class="skeleton skeleton-row"></div>
           <div class="skeleton skeleton-row"></div>
         </div>
+      </div>
+
+      <div class="glass-card" style="display:none">
+        <div id="standings-odds-content"></div>
       </div>
     </section>
 
@@ -328,6 +333,7 @@
         <button data-tab="gaps">Quali gaps</button>
         <button data-tab="laptimes">Lap times</button>
         <button data-tab="telemetry">Telemetry</button>
+        <button data-tab="track" style="display:none">3D track</button>
         <button data-tab="positions">Positions</button>
         <button data-tab="strategy">Strategy</button>
         <button data-tab="overtakes">Overtakes</button>

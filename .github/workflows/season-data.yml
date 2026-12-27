@@ -33,6 +33,8 @@ jobs:
           node-version: 22
       - name: Collect new results
         run: node scripts/build-data.mjs
+      - name: Work out the 3D shape of circuits that are new
+        run: node scripts/build-tracks.mjs
       - name: Collect lap times and other details of finished sessions
         run: node scripts/build-details.mjs
         env:

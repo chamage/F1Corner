@@ -9,6 +9,7 @@ import { drawSparkline } from './charts.js';
 import { showDriverProfile } from './driver-profile.js';
 import { showTeamProfile } from './team-profile.js';
 import { getSeasonData, computeStandingsFromSeason } from './season-data.js';
+import { openTitleOdds, closeTitleOdds } from './title-odds.js';
 import { isFavoriteDriver, isFavoriteTeam, toggleFavoriteDriver, toggleFavoriteTeam } from './favorites.js';
 
 let cachedStandings = null;
@@ -18,7 +19,7 @@ let selectedRound = null; // null = latest completed round; number = specific ro
 let currentView = 'drivers'; // 'drivers' or 'constructors'
 let favStandingsListenerWired = false;
 let standingsLoadId = 0;
-let displayMode = 'table'; // 'table' or 'heatmap'
+let displayMode = 'table'; // 'table', 'heatmap' or 'odds'
 
 function buildPinnedStandingsBarHTML(standings, isConstructors = false) {
   if (!standings) return '';
@@ -558,11 +559,18 @@ function renderStandingsForCurrentState() {
 function applyDisplayMode() {
   const isTable = displayMode === 'table';
   $('#standings-view-table-btn')?.classList.toggle('active', isTable);
-  $('#standings-view-heatmap-btn')?.classList.toggle('active', !isTable);
+  $('#standings-view-heatmap-btn')?.classList.toggle('active', displayMode === 'heatmap');
+  $('#standings-view-odds-btn')?.classList.toggle('active', displayMode === 'odds');
   const tableCard = $('#standings-content')?.closest('.glass-card');
   const heatmapCard = $('#standings-heatmap-content')?.closest('.glass-card');
   if (tableCard) tableCard.style.display = isTable ? '' : 'none';
-  if (heatmapCard) heatmapCard.style.display = isTable ? 'none' : '';
+  if (heatmapCard) heatmapCard.style.display = displayMode === 'heatmap' ? '' : 'none';
+  // The odds have their own round picker, and no table to search
+  const isOdds = displayMode === 'odds', oddsBox = $('#standings-odds-content');
+  $('.standings-toolbar-right')?.classList.toggle('is-hidden', isOdds);
+  if (oddsBox) oddsBox.closest('.glass-card').style.display = isOdds ? '' : 'none';
+  if (isOdds) openTitleOdds(oddsBox, activeSeasonData, currentView, selectedRound);
+  else closeTitleOdds();
   if (isTable) requestAnimationFrame(() => drawStandingsSparklines(cachedStandings, $('#standings-content')));
 }
 
@@ -597,6 +605,8 @@ function setupToggleButtons() {
     applyDisplayMode();
     tableBtn.onclick = () => { displayMode = 'table'; applyDisplayMode(); };
     heatmapBtn.onclick = () => { displayMode = 'heatmap'; applyDisplayMode(); };
+    const oddsBtn = $('#standings-view-odds-btn');
+    if (oddsBtn) oddsBtn.onclick = () => { displayMode = 'odds'; applyDisplayMode(); };
   }
 
   setupSearchFilter();

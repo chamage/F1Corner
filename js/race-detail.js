@@ -8,6 +8,7 @@ import { getSeasonData, getResultsForSession, clearMeetingCompilerCache } from '
 import { formatLapTime, getTeamColor, getCompoundClass, getDriverFlagImg, getPointsForPosition, isPast, buildDriverMap, $ } from './utils.js';
 import { drawLineChart, drawPositionChart, withTeammateDashes } from './charts.js';
 import { renderTelemetry, stopTelemetry } from './telemetry.js';
+import { hasTrack, renderTrack, stopTrack } from './track-view.js';
 import { setStandingsRound } from './standings.js';
 import { isFavoriteDriver, isFavoriteTeam } from './favorites.js';
 import { isProfileOpen, surname } from './profile-modal.js';
@@ -851,11 +852,19 @@ function updateTabVisibility(sessionName) {
   const isSprintMode = sessionName === 'Sprint' || sessionName === 'Sprint Qualifying' || sessionName === 'Sprint Shootout';
   
   const old = getHistoricalDetail(raceDataCache?.sessionKey);
+  const circuit = old ? null : raceDataCache?.meetingInfo?.circuit_key;
 
   tabs.forEach(btn => {
     const tab = btn.dataset.tab;
     if (tab === 'strategy') btn.textContent = old ? 'Pit stops' : 'Strategy';
-    if (tab === 'telemetry' || tab === 'incidents') {
+    if (tab === 'track') {
+      // Shown once we know there is a model of this circuit
+      if (!circuit) btn.style.display = 'none';
+      else hasTrack(circuit).then(yes => {
+        const now = document.querySelector('#race-detail-tabs [data-tab="track"]'); // setupTabs() may have replaced the button
+        if (now && raceDataCache?.meetingInfo?.circuit_key === circuit) now.style.display = yes ? '' : 'none';
+      });
+    } else if (tab === 'telemetry' || tab === 'incidents') {
       btn.style.display = old ? 'none' : '';
     } else if (old && tab === 'overtakes') {
       btn.style.display = 'none';
@@ -1267,6 +1276,7 @@ function renderTab() {
   const content = $('#race-detail-content');
   if (!raceDataCache) return;
   stopTelemetry();
+  stopTrack();
 
   switch (currentTab) {
     case 'results': renderResults(content); break;
@@ -1274,6 +1284,11 @@ function renderTab() {
     case 'gaps': loadAndRenderGaps(content); break;
     case 'laptimes': loadAndRenderLapTimes(content); break;
     case 'telemetry': loadAndRenderTelemetry(content); break;
+    case 'track':
+      raceDataCache.track = raceDataCache.track || {};
+      renderTrack(content, { circuit: raceDataCache.meetingInfo.circuit_key, name: raceDataCache.meetingInfo.circuit_short_name, state: raceDataCache.track, driverMap: raceDataCache.driverMap,
+        sessions: Object.values(raceDataCache.sessions || {}).map(s => ({ key: s.session_key, name: s.session_name, results: s.results })) });
+      break;
     case 'positions': loadAndRenderPositions(content); break;
     case 'strategy': loadAndRenderStrategy(content); break;
     case 'overtakes': loadAndRenderOvertakes(content); break;

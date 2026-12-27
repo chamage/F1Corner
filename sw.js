@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pitcorner-shell-v165'; // v165: v4.3.0 pit stop counts and 2023 points
+const CACHE_NAME = 'pitcorner-shell-v166'; // v166: v4.3.0 3D track and title odds
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -19,6 +19,8 @@ const STATIC_ASSETS = [
   './js/calendar.js',
   './js/race-detail.js',
   './js/telemetry.js',
+  './js/track-view.js',
+  './js/title-odds.js',
   './js/h2h.js',
   './js/driver-profile.js',
   './js/highlights.js',
