@@ -16,6 +16,11 @@ let h2hSeasonData = null;
 let selectedDriver1 = null;
 let selectedDriver2 = null;
 let h2hFavListenerWired = false;
+let h2hLoadId = 0;
+let comparisonId = 0;
+let userPicked = false; // false = still showing the automatic pairing
+
+const BLANK_HEADSHOT = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 80'%3E%3Crect fill='%231a1a25' width='80' height='80'/%3E%3C/svg%3E";
 
 // Global listener to close custom selects when clicking elsewhere
 document.addEventListener('click', () => {
@@ -23,17 +28,23 @@ document.addEventListener('click', () => {
 });
 
 export async function initH2H(year) {
-  h2hYear = year;
-  h2hDrivers = [];
-  h2hCompletedRaces = [];
-  selectedDriver1 = null;
-  selectedDriver2 = null;
+  const loadId = ++h2hLoadId;
+  // Background sync re-runs this for the same season: keep the drivers the user picked
+  const isRefresh = h2hYear === year;
+  if (!isRefresh) userPicked = false;
+  const keep1 = isRefresh && userPicked ? selectedDriver1 : null;
+  const keep2 = isRefresh && userPicked ? selectedDriver2 : null;
 
   const container = $('#h2h-content');
+  if (isRefresh && container.querySelector('.custom-select-container.open')) return; // mid-selection
 
   try {
     // Use shared compiled season data (already fetched by standings)
     const seasonData = await getSeasonData(year);
+    if (loadId !== h2hLoadId) return;
+    h2hYear = year;
+    selectedDriver1 = null;
+    selectedDriver2 = null;
     h2hSeasonData = seasonData;
 
     // Get completed race results from compiled data
@@ -61,11 +72,11 @@ export async function initH2H(year) {
     }
 
     // Rebuild the entire H2H content with custom glassmorphic select triggers
-    const defaultImg = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 80'%3E%3Crect fill='%231a1a25' width='80' height='80'/%3E%3C/svg%3E";
+    const defaultImg = BLANK_HEADSHOT;
     container.innerHTML = `
       <div class="h2h-selectors h2h-selectors-cockpit">
         <div class="h2h-driver-select" id="h2h-card-1">
-          <img class="h2h-headshot" id="h2h-headshot1" src="${defaultImg}" alt="Driver 1" onerror="this.src='${defaultImg}'">
+          <img class="h2h-headshot" id="h2h-headshot1" src="${defaultImg}" alt="Driver 1" data-img-error="blank">
           
           <div class="custom-select-container" id="h2h-select-container-1">
             <button class="custom-select-trigger" id="h2h-trigger-1" type="button">
@@ -85,7 +96,7 @@ export async function initH2H(year) {
         </div>
         
         <div class="h2h-driver-select" id="h2h-card-2">
-          <img class="h2h-headshot" id="h2h-headshot2" src="${defaultImg}" alt="Driver 2" onerror="this.src='${defaultImg}'">
+          <img class="h2h-headshot" id="h2h-headshot2" src="${defaultImg}" alt="Driver 2" data-img-error="blank">
           
           <div class="custom-select-container" id="h2h-select-container-2">
             <button class="custom-select-trigger" id="h2h-trigger-2" type="button">
@@ -98,7 +109,7 @@ export async function initH2H(year) {
         </div>
       </div>
       
-      <div style="text-align:center;margin-bottom:8px;font-size:0.72rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.1em;font-weight:600;">Quick Pick: Teammate Battles</div>
+      <div style="text-align:center;margin-bottom:8px;font-size:0.74rem;color:var(--text-muted);font-weight:600;">Teammates</div>
       <div class="teammates-grid" id="teammates-grid"></div>
       
       <div class="h2h-comparison" id="h2h-comparison">
@@ -146,7 +157,13 @@ export async function initH2H(year) {
       selectDriver(h2hDrivers[1].name_acronym, false);
     };
 
-    applySmartInitialSelection();
+    const stillThere = acr => acr && h2hDrivers.some(d => d.name_acronym === acr);
+    if (stillThere(keep1) && stillThere(keep2)) {
+      selectDriver(keep1, true);
+      selectDriver(keep2, false);
+    } else {
+      applySmartInitialSelection();
+    }
 
     if (!h2hFavListenerWired) {
       h2hFavListenerWired = true;
@@ -165,6 +182,7 @@ export async function initH2H(year) {
     if (swapBtn) {
       swapBtn.onclick = () => {
         if (!selectedDriver1 || !selectedDriver2 || selectedDriver1 === selectedDriver2) return;
+        userPicked = true;
         const temp = selectedDriver1;
         selectDriver(selectedDriver2, true);
         selectDriver(temp, false);
@@ -182,15 +200,16 @@ function setupCustomDropdown(containerSel, triggerSel, textSel, lineSel, options
   const trigger = $(triggerSel);
   const optionsEl = $(optionsSel);
 
-  // Toggle trigger on click
-  trigger.addEventListener('click', (e) => {
+  // Assigned (not added): this runs again when favorites change, and a second listener
+  // would close the menu in the same click that opened it
+  trigger.onclick = (e) => {
     e.stopPropagation();
     // Close other custom select containers first
     $$('.custom-select-container').forEach(c => {
       if (c !== container) c.classList.remove('open');
     });
     container.classList.toggle('open');
-  });
+  };
 
   // Group drivers by team
   const teams = new Map();
@@ -215,12 +234,13 @@ function setupCustomDropdown(containerSel, triggerSel, textSel, lineSel, options
       const opt = document.createElement('div');
       opt.className = 'custom-option';
       opt.dataset.value = d.name_acronym;
-      const favStar = isFavoriteDriver(d.name_acronym) ? ' <i class="fa-solid fa-star" style="color:#ffd700;font-size:0.7rem;margin-left:4px;"></i>' : '';
+      const favStar = isFavoriteDriver(d.name_acronym) ? ' <i class="fa-solid fa-star" style="color:#ffd700;font-size:0.74rem;margin-left:4px;"></i>' : '';
       opt.innerHTML = `${d.name_acronym} — ${d.full_name}${favStar}`;
       
       opt.addEventListener('click', (e) => {
         e.stopPropagation();
         container.classList.remove('open');
+        userPicked = true;
         selectDriver(d.name_acronym, isFirstDriver);
       });
       
@@ -235,7 +255,7 @@ function selectDriver(driverAcronym, isFirstDriver) {
 
   if (isFirstDriver) {
     selectedDriver1 = driverAcronym;
-    $('#h2h-trigger-text-1').textContent = `${d.name_acronym} — ${d.full_name}`;
+    $('#h2h-trigger-text-1').innerHTML = `${d.name_acronym}<span class="h2h-full-name"> — ${d.full_name}</span>`;
     $('#h2h-trigger-line-1').style.background = getTeamColor(d.team_colour);
     
     // Update selected class in options
@@ -244,7 +264,7 @@ function selectDriver(driverAcronym, isFirstDriver) {
     });
   } else {
     selectedDriver2 = driverAcronym;
-    $('#h2h-trigger-text-2').textContent = `${d.name_acronym} — ${d.full_name}`;
+    $('#h2h-trigger-text-2').innerHTML = `${d.name_acronym}<span class="h2h-full-name"> — ${d.full_name}</span>`;
     $('#h2h-trigger-line-2').style.background = getTeamColor(d.team_colour);
     
     // Update selected class in options
@@ -264,10 +284,10 @@ function updateHeadshots() {
   const img1 = $('#h2h-headshot1');
   const img2 = $('#h2h-headshot2');
 
-  const defaultImg = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 80'%3E%3Crect fill='%231a1a25' width='80' height='80'/%3E%3C/svg%3E";
+  const defaultImg = BLANK_HEADSHOT;
 
   if (d1) {
-    if (d1.headshot_url) img1.src = d1.headshot_url;
+    img1.src = d1.headshot_url || defaultImg;
     img1.style.borderColor = getTeamColor(d1.team_colour);
   } else {
     img1.src = defaultImg;
@@ -275,7 +295,7 @@ function updateHeadshots() {
   }
 
   if (d2) {
-    if (d2.headshot_url) img2.src = d2.headshot_url;
+    img2.src = d2.headshot_url || defaultImg;
     img2.style.borderColor = getTeamColor(d2.team_colour);
   } else {
     img2.src = defaultImg;
@@ -347,8 +367,9 @@ function renderTeammatePicks() {
     const isFavPair = isFavoriteDriver(acr1) || isFavoriteDriver(acr2) || (dObj1 && isFavoriteTeam(dObj1.team_name));
     const btn = document.createElement('button');
     btn.className = `teammate-btn ${isFavPair ? 'fav-teammate-btn' : ''}`;
-    btn.innerHTML = `${isFavPair ? '<i class="fa-solid fa-star" style="color:#ffd700;font-size:0.65rem;margin-right:4px;"></i>' : ''}${acr1} vs ${acr2}`;
+    btn.innerHTML = `${isFavPair ? '<i class="fa-solid fa-star" style="color:#ffd700;font-size:0.74rem;margin-right:4px;"></i>' : ''}${acr1} vs ${acr2}`;
     btn.addEventListener('click', () => {
+      userPicked = true;
       selectDriver(acr1, true);
       selectDriver(acr2, false);
       container.querySelectorAll('.teammate-btn').forEach(b => b.classList.remove('active'));
@@ -388,7 +409,16 @@ function getTeammateVariantColor(baseHex) {
   return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
 }
 
+const isH2HOpen = () => Boolean($('#h2h')?.classList.contains('active-tab'));
+let needsRecentStats = false;
+
+/** Called when the tab opens: load the overtake and pit stop figures skipped while it was hidden. */
+export function completeComparison() {
+  if (needsRecentStats && isH2HOpen()) runComparison();
+}
+
 async function runComparison() {
+  const runId = ++comparisonId;
   const dn1 = selectedDriver1;
   const dn2 = selectedDriver2;
   const container = $('#h2h-comparison');
@@ -455,7 +485,13 @@ async function runComparison() {
     let pitTotal1 = 0, pitCount1 = 0, pitTotal2 = 0, pitCount2 = 0;
 
     const recentRaces = h2hCompletedRaces.filter(r => r.session_name !== 'Sprint').slice(-5);
+    // While the season is still syncing, "recent" changes every few seconds. Skip these lookups
+    // so they don't eat the 30-requests-a-minute API allowance the results need.
+    const isSyncing = Boolean(h2hSeasonData?.is_fetching_background);
+    const skipRecent = isSyncing || !isH2HOpen();
+    needsRecentStats = skipRecent && !isSyncing;
     const recentDataPromises = recentRaces.map(async (race) => {
+      if (skipRecent) return { race, overtakes: [], pits: [] };
       try {
         const [overtakes, pits] = await Promise.all([
           getOvertakes({ session_key: race.session_key }).catch(() => []),
@@ -468,6 +504,7 @@ async function runComparison() {
     });
 
     const recentResults = await Promise.all(recentDataPromises);
+    if (runId !== comparisonId) return; // another pair was picked meanwhile
 
     for (const { race, overtakes, pits } of recentResults) {
       const rd1 = race.drivers ? race.drivers.find(d => d.name_acronym === dn1) : null;
@@ -478,13 +515,15 @@ async function runComparison() {
       if (num1) {
         overtakesMade1 += overtakes.filter(o => o.overtaking_driver_number === num1).length;
         for (const p of pits.filter(p => p.driver_number === num1)) {
-          if (p.pit_duration) { pitTotal1 += p.pit_duration; pitCount1++; }
+          const lane = p.lane_duration ?? p.pit_duration;
+          if (lane) { pitTotal1 += Number(lane); pitCount1++; }
         }
       }
       if (num2) {
         overtakesMade2 += overtakes.filter(o => o.overtaking_driver_number === num2).length;
         for (const p of pits.filter(p => p.driver_number === num2)) {
-          if (p.pit_duration) { pitTotal2 += p.pit_duration; pitCount2++; }
+          const lane = p.lane_duration ?? p.pit_duration;
+          if (lane) { pitTotal2 += Number(lane); pitCount2++; }
         }
       }
     }
@@ -493,14 +532,14 @@ async function runComparison() {
     const avgPit2 = pitCount2 > 0 ? (pitTotal2 / pitCount2).toFixed(1) + 's' : '—';
 
     const stats = [
-      { label: 'Race H2H', v1: raceH2H_1, v2: raceH2H_2 },
-      { label: 'Total Points', v1: totalPts1, v2: totalPts2 },
+      { label: 'Finished ahead', v1: raceH2H_1, v2: raceH2H_2 },
+      { label: 'Points', v1: totalPts1, v2: totalPts2 },
       { label: 'Wins', v1: wins1, v2: wins2 },
       { label: 'Podiums', v1: podiums1, v2: podiums2 },
-      { label: 'Avg Finish', v1: avgFinish1, v2: avgFinish2, lowerBetter: true },
-      { label: 'Best Finish', v1: bestFinish1 < 99 ? `P${bestFinish1}` : '—', v2: bestFinish2 < 99 ? `P${bestFinish2}` : '—', lowerBetter: true, rawV1: bestFinish1, rawV2: bestFinish2 },
+      { label: 'Average finish', v1: avgFinish1, v2: avgFinish2, lowerBetter: true },
+      { label: 'Best finish', v1: bestFinish1 < 99 ? `P${bestFinish1}` : '—', v2: bestFinish2 < 99 ? `P${bestFinish2}` : '—', lowerBetter: true, rawV1: bestFinish1, rawV2: bestFinish2 },
       { label: `Overtakes (last ${recentRaces.length})`, v1: overtakesMade1, v2: overtakesMade2 },
-      { label: 'Avg Pit Time', v1: avgPit1, v2: avgPit2, lowerBetter: true, rawV1: pitCount1 > 0 ? pitTotal1 / pitCount1 : 999, rawV2: pitCount2 > 0 ? pitTotal2 / pitCount2 : 999 },
+      { label: 'Average time in pit lane', v1: avgPit1, v2: avgPit2, lowerBetter: true, rawV1: pitCount1 > 0 ? pitTotal1 / pitCount1 : 999, rawV2: pitCount2 > 0 ? pitTotal2 / pitCount2 : 999 },
     ];
 
     let score1 = 0;
@@ -519,7 +558,7 @@ async function runComparison() {
     });
 
     const teammateBadge = isTeammateSameColor
-      ? `<span class="h2h-teammate-tag"><i class="fa-solid fa-people-arrows"></i> Teammates Duel</span>`
+      ? `<span class="h2h-teammate-tag">Teammates</span>`
       : '';
 
     let winnerBanner = '';
@@ -527,14 +566,14 @@ async function runComparison() {
       winnerBanner = `
         <div class="h2h-battle-banner" style="border-left-color:${c1};">
           <span class="h2h-banner-crown" style="color:#ffd700;"><i class="fa-solid fa-crown"></i></span>
-          <span><strong>${d1?.full_name || dn1}</strong> leads duel <strong>${score1} – ${score2}</strong> across ${stats.length} categories</span>
+          <span><strong>${d1?.full_name || dn1}</strong> is ahead <strong>${score1} to ${score2}</strong></span>
           ${teammateBadge}
         </div>
       `;
     } else if (score2 > score1) {
       winnerBanner = `
         <div class="h2h-battle-banner" style="border-right-color:${c2};">
-          <span><strong>${d2?.full_name || dn2}</strong> leads duel <strong>${score2} – ${score1}</strong> across ${stats.length} categories</span>
+          <span><strong>${d2?.full_name || dn2}</strong> is ahead <strong>${score2} to ${score1}</strong></span>
           <span class="h2h-banner-crown" style="color:#ffd700;"><i class="fa-solid fa-crown"></i></span>
           ${teammateBadge}
         </div>
@@ -542,7 +581,7 @@ async function runComparison() {
     } else {
       winnerBanner = `
         <div class="h2h-battle-banner tied">
-          <span>Tied duel <strong>${score1} – ${score2}</strong> across ${stats.length} metrics</span>
+          <span>All square, <strong>${score1} to ${score2}</strong></span>
           ${teammateBadge}
         </div>
       `;

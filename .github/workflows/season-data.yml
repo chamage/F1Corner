@@ -1,0 +1,46 @@
+# Collects race results into data/ so visitors load one ready-made file instead of ~190 API requests.
+# New results are committed to main; the host (Cloudflare) then redeploys as it does for any push.
+name: Update season data
+
+on:
+  schedule:
+    - cron: "17 */3 * * *"
+  workflow_dispatch:
+  # Also run once when this setup itself is added or changed
+  push:
+    branches: ["main"]
+    paths:
+      - ".github/workflows/season-data.yml"
+      - "scripts/build-data.mjs"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: season-data
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Collect new results
+        run: node scripts/build-data.mjs
+      - name: Save them to the repository
+        if: always()
+        run: |
+          git add data
+          if git diff --cached --quiet; then
+            echo "No new results"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update season data"
+          git pull --rebase origin main
+          git push origin HEAD:main

@@ -6,10 +6,35 @@
 const DB_NAME = 'f1corner_db';
 const DB_VERSION = 2;
 
+/** The small part of the IndexedDB interface used below, backed by Maps. */
+function createMemoryDB() {
+  const stores = new Map();
+  const done = (result) => {
+    const request = { result };
+    queueMicrotask(() => request.onsuccess?.());
+    return request;
+  };
+  const open = (name) => {
+    if (!stores.has(name)) stores.set(name, new Map());
+    const m = stores.get(name);
+    return {
+      get: k => done(m.get(k)),
+      put: (v, k) => { m.set(k, v); return done(); },
+      delete: k => { m.delete(k); return done(); },
+      clear: () => { m.clear(); return done(); },
+      getAll: () => done([...m.values()]),
+      getAllKeys: () => done([...m.keys()]),
+      count: () => done(m.size)
+    };
+  };
+  return { transaction: () => ({ objectStore: open }) };
+}
+
 // Eagerly open IndexedDB connection on script load to run in parallel with HTML/JS parsing
 const dbPromise = new Promise((resolve, reject) => {
   if (typeof indexedDB === 'undefined') {
-    reject(new Error('IndexedDB is not supported'));
+    // Private browsing, or the data builder running in Node: keep everything in memory
+    resolve(createMemoryDB());
     return;
   }
   const request = indexedDB.open(DB_NAME, DB_VERSION);

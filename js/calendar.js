@@ -11,6 +11,9 @@ import { showFutureRaceSchedule } from './race-detail.js';
 let onRaceSelect = null;
 let pendingMeetingSelection = null;
 let controlsWired = false;
+let renderedYear = null;   // season whose cards are on screen
+let activeMeetingKey = null; // race the user has open
+let calendarLoadId = 0;
 
 export function setRaceSelectHandler(handler) {
   onRaceSelect = handler;
@@ -32,6 +35,7 @@ export function selectCalendarMeeting(meetingKey, sessionKey, meetingInfo) {
     pendingMeetingSelection = null;
     container.querySelectorAll('.race-card').forEach(c => c.classList.remove('active'));
     card.classList.add('active');
+    activeMeetingKey = String(meetingKey);
 
     requestAnimationFrame(() => {
       const scrollOffset = card.offsetLeft - container.offsetWidth / 2 + card.offsetWidth / 2;
@@ -64,6 +68,7 @@ export function selectCalendarMeeting(meetingKey, sessionKey, meetingInfo) {
   }
 }
 
+let autoSelecting = false; // true while the page (not the user) opens the latest race
 let currentCalendarFilter = 'all';
 let currentCalendarView = 'carousel'; // 'carousel' or 'grid'
 
@@ -158,22 +163,46 @@ function wireCalendarControls() {
   });
 }
 
+const isCalendarOpen = () => Boolean($('#calendar')?.classList.contains('active-tab'));
+
+/** Open the latest race once the calendar is actually on screen; its telemetry is a dozen requests. */
+export function openLatestRaceIfNone() {
+  const container = $('#calendar-scroll');
+  if (!container || !renderedYear || activeMeetingKey) return;
+  const done = container.querySelectorAll('.race-card:not(.upcoming)');
+  const target = container.querySelector('.race-card.current:not(.upcoming)') || done[done.length - 1];
+  if (!target) return;
+  autoSelecting = true;
+  target.click();
+  autoSelecting = false;
+}
+
 export async function initCalendar(year) {
   const container = $('#calendar-scroll');
+  const loadId = ++calendarLoadId;
+  // During background sync this runs again for the same season: keep the user's race and scroll position
+  const isRefresh = renderedYear === year && Boolean(container.querySelector('.race-card'));
+  const prevScroll = container.scrollLeft;
   wireCalendarControls();
-  container.innerHTML = Array(8).fill('<div class="skeleton skeleton-card" style="flex:0 0 240px;height:260px;"></div>').join('');
+  if (!isRefresh) {
+    activeMeetingKey = null;
+    container.innerHTML = Array(8).fill('<div class="skeleton skeleton-card" style="flex:0 0 240px;height:260px;"></div>').join('');
+  }
 
   try {
     const [meetings, seasonData] = await Promise.all([
       getMeetings(year),
       getSeasonData(year), // already compiled from standings
     ]);
+    if (loadId !== calendarLoadId) return;
 
     // Swap 2026 Spanish GP (Madrid) and Barcelona GP (Catalunya) track maps if mismatched in the API
     if (year === 2026) {
       const spanishGP = meetings.find(m => m.meeting_name && m.meeting_name.includes('Spanish'));
       const barcelonaGP = meetings.find(m => m.meeting_name && m.meeting_name.includes('Barcelona'));
-      if (spanishGP && barcelonaGP) {
+      // The meetings list is cached and shared, so only ever swap it once
+      if (spanishGP && barcelonaGP && !spanishGP._circuitSwapped) {
+        spanishGP._circuitSwapped = true;
         const tempImg = spanishGP.circuit_image;
         spanishGP.circuit_image = barcelonaGP.circuit_image;
         barcelonaGP.circuit_image = tempImg;
@@ -219,6 +248,9 @@ export async function initCalendar(year) {
       const card = document.createElement('div');
       card.className = `race-card${(completed || hasStarted) ? '' : ' upcoming'}${current ? ' current' : ''}`;
       card.dataset.meetingKey = gp.meeting_key;
+      card.tabIndex = 0;
+      card.setAttribute('role', 'button');
+      card.setAttribute('aria-label', `Round ${i + 1}, ${gp.meeting_name}`);
       if (raceSession) card.dataset.sessionKey = raceSession.session_key;
 
       // Render country flag as full-bleed background
@@ -228,7 +260,7 @@ export async function initCalendar(year) {
 
       // Render circuit outline overlay in center if available (hide on error, no map fallback)
       const circuitImg = gp.circuit_image
-        ? `<img class="race-card-circuit" src="${gp.circuit_image}" alt="${gp.circuit_short_name}" loading="lazy" onerror="this.style.display='none'">`
+        ? `<img class="race-card-circuit" src="${gp.circuit_image}" alt="${gp.circuit_short_name}" loading="lazy" data-img-error="hide">`
         : '';
 
       const sprintBadgeHtml = isSprint
@@ -237,7 +269,9 @@ export async function initCalendar(year) {
 
       const winnerHtml = winner
         ? `<div class="race-card-winner"><span class="trophy" style="display:inline-flex;align-items:center;"><i class="fa-solid fa-trophy" style="color: #ffd700; margin-right: 4px;"></i></span><span class="winner-name">${winner.fullName}</span></div>`
-        : `<div class="race-card-upcoming-cta"><span><i class="fa-regular fa-clock"></i> View Schedule</span><i class="fa-solid fa-chevron-right"></i></div>`;
+        : `<div class="race-card-upcoming-cta"><span>${completed
+            ? '<i class="fa-solid fa-chart-simple"></i> View results'
+            : '<i class="fa-regular fa-clock"></i> View schedule'}</span><i class="fa-solid fa-chevron-right"></i></div>`;
 
       card.innerHTML = `
         <div class="race-card-header">
@@ -248,7 +282,7 @@ export async function initCalendar(year) {
         <div class="race-card-body">
           <div class="race-card-round-row">
             <span class="race-card-round">Round ${i + 1}</span>
-            ${completed ? '<span class="race-card-status done"><i class="fa-solid fa-check"></i> Completed</span>' : ''}
+            ${completed ? '<span class="race-card-status done">Finished</span>' : ''}
           </div>
           <div class="race-card-name">${gp.meeting_name.replace(' Grand Prix', ' GP')}</div>
           <div class="race-card-location">${gp.circuit_short_name}, ${gp.country_name}</div>
@@ -260,9 +294,10 @@ export async function initCalendar(year) {
       card.addEventListener('click', () => {
         container.querySelectorAll('.race-card').forEach(c => c.classList.remove('active'));
         card.classList.add('active');
+        activeMeetingKey = String(gp.meeting_key);
         if ((completed || hasStarted) && raceSession) {
           if (onRaceSelect) {
-            onRaceSelect(raceSession.session_key, gp);
+            onRaceSelect(raceSession.session_key, gp, { scroll: !autoSelecting });
           }
         } else {
           showFutureRaceSchedule(gp);
@@ -272,7 +307,14 @@ export async function initCalendar(year) {
       container.appendChild(card);
     });
 
+    renderedYear = year;
     applyCalendarFilter();
+
+    if (isRefresh) {
+      container.querySelector(`.race-card[data-meeting-key="${activeMeetingKey}"]`)?.classList.add('active');
+      container.scrollLeft = prevScroll;
+      return;
+    }
 
     // Honor pending Dashboard jump if requested while loading
     if (pendingMeetingSelection) {
@@ -281,6 +323,7 @@ export async function initCalendar(year) {
       if (pendingCard) {
         container.querySelectorAll('.race-card').forEach(c => c.classList.remove('active'));
         pendingCard.classList.add('active');
+        activeMeetingKey = pendingCard.dataset.meetingKey;
         setTimeout(() => {
           const scrollOffset = pendingCard.offsetLeft - container.offsetWidth / 2 + pendingCard.offsetWidth / 2;
           container.scrollLeft = scrollOffset;
@@ -300,14 +343,12 @@ export async function initCalendar(year) {
       }, 150);
       
       // Auto-load Race Deep-Dive for the latest started/completed card without popping open the future schedule modal on initial load
-      if (!scrollTarget.classList.contains('upcoming')) {
-        scrollTarget.click();
-      } else if (lastCompletedCards.length > 0) {
-        lastCompletedCards[lastCompletedCards.length - 1].click();
-      }
+      if (isCalendarOpen()) openLatestRaceIfNone();
     }
 
   } catch (err) {
+    if (loadId !== calendarLoadId) return;
+    renderedYear = null;
     console.error('Calendar init failed:', err);
     container.innerHTML = '<div class="no-data" style="width:100%;"><div class="no-data-text">Failed to load calendar</div></div>';
   }

@@ -4,12 +4,13 @@
 
 import { initDashboard } from './dashboard.js';
 import { initStandings, getStandingsData, drawStandingsSparklines } from './standings.js';
-import { initCalendar, setRaceSelectHandler } from './calendar.js';
+import { initCalendar, setRaceSelectHandler, openLatestRaceIfNone } from './calendar.js';
 import { loadRaceDetail } from './race-detail.js';
-import { initH2H } from './h2h.js';
+import { initH2H, completeComparison } from './h2h.js';
+import { redrawVisibleCharts } from './charts.js';
 import { getCacheStats, clearCache, clearSingleSeasonAPICache, isApiLocked, getApiLockoutState } from './api.js';
 import { clearSeasonCache, isSeasonPreliminary, clearSingleSeasonCache } from './season-data.js';
-import { setupRevealAnimations, $ } from './utils.js';
+import { setupRevealAnimations, debounce, $ } from './utils.js';
 import { initFeedbackSupport, showClearCacheModal } from './feedback-support.js';
 import { openSeasonPickerModal } from './season-picker.js';
 import { initAltHistory } from './alt-history.js';
@@ -22,6 +23,15 @@ for (let y = MAX_SEASON_YEAR; y >= 1950; y--) {
   AVAILABLE_YEARS.push(y);
 }
 let currentYear = MAX_SEASON_YEAR;
+
+/**
+ * Season to open by default. The new season starts in March, so in January and February
+ * the last completed one is far more useful than an empty page.
+ */
+function getDefaultYear(now = new Date()) {
+  const year = now.getMonth() < 2 ? now.getFullYear() - 1 : now.getFullYear();
+  return AVAILABLE_YEARS.includes(year) ? year : MAX_SEASON_YEAR;
+}
 
 // Generation counter — prevents stale loads when switching years rapidly
 let loadGeneration = 0;
@@ -60,17 +70,33 @@ function showLiveLockoutBanner(lockState = getApiLockoutState()) {
   }, 7500);
 }
 
+const BLANK_IMAGE = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 80'%3E%3Crect fill='%232d3137' width='80' height='80'/%3E%3C/svg%3E";
+
+// Pictures that fail to load: hide them, show the initials beside them, or use a blank
+document.addEventListener('error', (e) => {
+  const img = e.target;
+  const action = img instanceof HTMLImageElement && img.dataset.imgError;
+  if (!action) return;
+  delete img.dataset.imgError; // act once, never loop
+  if (action === 'blank') {
+    img.src = BLANK_IMAGE;
+    return;
+  }
+  img.style.display = 'none';
+  if (action === 'next' && img.nextElementSibling) img.nextElementSibling.style.display = 'inline-flex';
+}, true);
+
 async function init() {
+  document.querySelector('.api-loading-dismiss')?.addEventListener('click', () => {
+    document.getElementById('api-loading-banner')?.classList.remove('show');
+  });
+
   // Determine default year — use last selected year from localStorage, fallback to current year
   const savedYear = localStorage.getItem('pitcorner_selected_year');
   if (savedYear && AVAILABLE_YEARS.includes(parseInt(savedYear))) {
     currentYear = parseInt(savedYear);
   } else {
-    const now = new Date();
-    const thisYear = now.getFullYear();
-    if (AVAILABLE_YEARS.includes(thisYear)) {
-      currentYear = thisYear;
-    }
+    currentYear = getDefaultYear();
   }
 
   // Setup year selector using our premium visual cockpit grid modal
@@ -110,8 +136,19 @@ async function init() {
   }
 
   // Setup race select callback
-  setRaceSelectHandler((sessionKey, meetingInfo) => {
-    loadRaceDetail(sessionKey, meetingInfo);
+  setRaceSelectHandler((sessionKey, meetingInfo, options) => {
+    loadRaceDetail(sessionKey, meetingInfo, options);
+  });
+
+  // Canvas charts stretch when the window is resized or the phone is rotated
+  window.addEventListener('resize', debounce(redrawVisibleCharts, 150));
+
+  // Let keyboard users open table rows and race cards with Enter or Space
+  document.addEventListener('keydown', (e) => {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('tr[tabindex], .race-card')) {
+      e.preventDefault();
+      e.target.click();
+    }
   });
 
   // Setup clear cache button with confirmation modal and single-season option
@@ -147,50 +184,65 @@ async function init() {
   });
 
   // Setup background refresh listener
+  // Updates arrive faster than a full re-render finishes, so run one at a time and only keep the latest
+  let refreshRunning = false;
+  let queuedUpdate = null;
   document.addEventListener('pitcorner:season-updated', async (e) => {
-    if (e.detail.year === currentYear) {
-      console.log('[App] 🔄 Background season update received. Silently re-rendering...');
-      try {
-        const forceResetChart = !e.detail.seasonData.is_fetching_background;
-        await initDashboard(currentYear, forceResetChart);
-        await initStandings(currentYear);
-        await initCalendar(currentYear);
-        await initH2H(currentYear);
-        await initAltHistory(currentYear);
-      } catch (err) {
-        console.warn('[App] Silent background refresh failed:', err);
-      }
-      
-      const loadingBanner = $('#api-loading-banner');
-      if (loadingBanner) {
-        if (e.detail.seasonData.is_fetching_background) {
-          const textEl = loadingBanner.querySelector('.api-loading-text');
-          if (textEl) {
-            const racesCount = e.detail.seasonData.races.length;
-            const totalRaces = e.detail.seasonData.totalRaceSessions.filter(s => new Date(s.date_end) < new Date()).length;
-            textEl.innerHTML = `
-              <strong>Syncing Telemetry (${racesCount}/${totalRaces} sessions compiled)... 🏁</strong>
-              <span>PitCorner is fetching real-time telemetry. Standings are fully interactive and update instantly in the background!</span>
-            `;
-          }
-        } else if (e.detail.seasonData.is_preliminary) {
-          const textEl = loadingBanner.querySelector('.api-loading-text');
-          if (textEl) {
-            textEl.innerHTML = `
-              <strong>Warning: Partial Standings Data</strong>
-              <span>Failed to fetch some completed sessions due to OpenF1 API timeouts. Displaying partial standings. Retrying on next load! ⚠️</span>
-            `;
-          }
-          setTimeout(() => {
-            loadingBanner.classList.remove('show');
-          }, 5000);
-        } else {
-          loadingBanner.classList.remove('show');
-        }
-      }
-      await updateCacheStatus();
+    queuedUpdate = e.detail;
+    if (refreshRunning) return;
+    refreshRunning = true;
+    while (queuedUpdate) {
+      const update = queuedUpdate;
+      queuedUpdate = null;
+      if (update.year === currentYear) await applySeasonUpdate(update);
     }
+    refreshRunning = false;
   });
+}
+
+async function applySeasonUpdate({ year, seasonData }) {
+  const isSuperseded = () => year !== currentYear;
+  try {
+    await initDashboard(year);
+    if (isSuperseded()) return;
+    await initStandings(year);
+    if (isSuperseded()) return;
+    await initCalendar(year);
+    if (isSuperseded()) return;
+    await initH2H(year);
+    if (isSuperseded()) return;
+    await initAltHistory(year);
+    if (isSuperseded()) return;
+  } catch (err) {
+    console.warn('[App] Silent background refresh failed:', err);
+  }
+
+  const banner = $('#api-loading-banner');
+  if (banner) {
+    if (seasonData.is_fetching_background) {
+      setBannerText(banner, `Loading ${year} results`, `${seasonData.sync_done} of ${seasonData.sync_total} sessions. You can keep browsing.`);
+      setBannerProgress(banner, seasonData.sync_total ? seasonData.sync_done / seasonData.sync_total : null);
+    } else if (seasonData.is_preliminary) {
+      setBannerText(banner, 'Some results are missing', 'The data source timed out. They will be fetched on your next visit.');
+      setTimeout(() => banner.classList.remove('show'), 5000);
+    } else {
+      banner.classList.remove('show');
+    }
+  }
+  await updateCacheStatus();
+}
+
+function setBannerText(banner, title, detail) {
+  const textEl = banner.querySelector('.api-loading-text');
+  if (textEl) textEl.innerHTML = `<strong>${title}</strong><span>${detail}</span>`;
+}
+
+/** 0..1 shows real progress; null shows the moving "working on it" bar. */
+function setBannerProgress(banner, ratio) {
+  const bar = banner.querySelector('.api-loading-progress-bar');
+  if (!bar) return;
+  bar.classList.toggle('determinate', ratio !== null);
+  bar.style.width = ratio !== null ? `${Math.round(ratio * 100)}%` : '';
 }
 
 async function loadAll(year) {
@@ -201,16 +253,8 @@ async function loadAll(year) {
   const loadingBanner = $('#api-loading-banner');
   if (loadingBanner) {
     loadingBanner.classList.add('show');
-    // Restore default text
-    const textEl = loadingBanner.querySelector('.api-loading-text');
-    if (textEl) {
-      const isHistorical = parseInt(year) <= 2022;
-      const apiName = isHistorical ? 'Historical Ergast F1 Data' : 'Live OpenF1 Data';
-      textEl.innerHTML = `
-        <strong>Streaming ${apiName}...</strong>
-        <span>PitCorner is 100% free &amp; fetches real-time telemetry. This may take a moment — thank you for your patience! 🏁</span>
-      `;
-    }
+    setBannerText(loadingBanner, `Loading ${year} season`, 'Getting the latest results.');
+    setBannerProgress(loadingBanner, null);
   }
 
   // Reset race detail
@@ -261,13 +305,7 @@ async function loadAll(year) {
   } else if (!isPrelim && loadingBanner) {
     loadingBanner.classList.remove('show');
   } else if (isPrelim && loadingBanner) {
-    const textEl = loadingBanner.querySelector('.api-loading-text');
-    if (textEl) {
-      textEl.innerHTML = `
-        <strong>Syncing Missing Telemetry (BG)...</strong>
-        <span>PitCorner loaded the cached standings instantly and is fetching the latest completed sessions in the background! 🏁</span>
-      `;
-    }
+    setBannerText(loadingBanner, `Loading ${year} results`, 'You can keep browsing while the rest comes in.');
   }
 }
 
@@ -299,11 +337,11 @@ function showLoadingStates() {
 
   const wdcList = document.getElementById('cmd-wdc-list');
   if (wdcList) {
-    wdcList.innerHTML = Array(3).fill('<div class="skeleton skeleton-row" style="height:54px;"></div>').join('');
+    wdcList.innerHTML = Array(10).fill('<div class="skeleton tower-skeleton"></div>').join('');
   }
   const wccList = document.getElementById('cmd-wcc-list');
   if (wccList) {
-    wccList.innerHTML = Array(3).fill('<div class="skeleton skeleton-row" style="height:54px;"></div>').join('');
+    wccList.innerHTML = Array(10).fill('<div class="skeleton tower-skeleton"></div>').join('');
   }
   const latestRaceInfo = document.getElementById('latest-race-info');
   if (latestRaceInfo) {
@@ -325,15 +363,25 @@ function setupNav() {
   const mobileMenu = $('#mobile-menu');
 
   if (toggle && mobileMenu) {
-    toggle.addEventListener('click', () => {
-      mobileMenu.classList.toggle('open');
+    const setMenuOpen = (open) => {
+      mobileMenu.classList.toggle('open', open);
+      toggle.setAttribute('aria-expanded', String(open));
+    };
+    toggle.addEventListener('click', () => setMenuOpen(!mobileMenu.classList.contains('open')));
+
+    // Menu entries reuse the footer buttons' actions
+    mobileMenu.querySelectorAll('[data-opens]').forEach(item => {
+      item.addEventListener('click', () => {
+        setMenuOpen(false);
+        document.getElementById(item.dataset.opens)?.click();
+      });
     });
 
-    // Close on link click
-    mobileMenu.querySelectorAll('a').forEach(link => {
-      link.addEventListener('click', () => {
-        mobileMenu.classList.remove('open');
-      });
+    document.addEventListener('click', (e) => {
+      if (mobileMenu.classList.contains('open') && !mobileMenu.contains(e.target) && !toggle.contains(e.target)) setMenuOpen(false);
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') setMenuOpen(false);
     });
   }
 
@@ -388,8 +436,14 @@ function switchTab(tabId) {
     }
   });
 
+  if (tabId === 'calendar') openLatestRaceIfNone();
+  if (tabId === 'h2h') completeComparison();
+
   // Reset scroll position to top of the page
   window.scrollTo({ top: 0, behavior: 'instant' });
+
+  // Charts drawn while this tab was hidden had no size, so paint them now
+  requestAnimationFrame(redrawVisibleCharts);
 
   // Redraw sparkline canvases when switching to Standings tab
   // (canvases rendered in hidden tabs have zero dimensions)
@@ -423,7 +477,10 @@ function switchTab(tabId) {
   const navLinks = document.querySelectorAll('.nav-links a, .mobile-menu a, .mobile-bottom-nav a');
   navLinks.forEach(link => {
     const href = link.getAttribute('href');
-    link.classList.toggle('active', href === `#${tabId}`);
+    const isCurrent = href === `#${tabId}`;
+    link.classList.toggle('active', isCurrent);
+    if (isCurrent) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
   });
 }
 

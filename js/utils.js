@@ -3,12 +3,29 @@
 // =============================================
 
 /**
+ * Outside data (race APIs) is put into the page as HTML. Take out the characters that could
+ * turn a name or message into markup, everywhere in the response, before anything uses it.
+ */
+export function cleanExternalData(value) {
+  if (typeof value === 'string') {
+    return value.replace(/[<>"`]/g, c => ({ '<': '‹', '>': '›', '"': '”', '`': '’' }[c]));
+  }
+  if (Array.isArray(value)) return value.map(cleanExternalData);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, cleanExternalData(v)]));
+  }
+  return value;
+}
+
+/**
  * Format seconds to lap time string: 1:15.234
  */
 export function formatLapTime(seconds) {
   if (seconds == null || isNaN(seconds)) return '—';
-  const mins = Math.floor(seconds / 60);
-  const secs = (seconds % 60).toFixed(3);
+  // Round to milliseconds first so 59.9996 becomes 1:00.000 rather than 60.000
+  const totalMs = Math.round(Number(seconds) * 1000);
+  const mins = Math.floor(totalMs / 60000);
+  const secs = ((totalMs % 60000) / 1000).toFixed(3);
   if (mins > 0) {
     return `${mins}:${secs.padStart(6, '0')}`;
   }
@@ -28,8 +45,8 @@ export function formatGap(seconds) {
  * Get CSS color from team_colour hex string
  */
 export function getTeamColor(teamColour) {
-  if (!teamColour) return '#666666';
-  return `#${teamColour}`;
+  // Ends up inside style attributes, so accept nothing but a hex colour
+  return /^[0-9a-f]{6}$/i.test(teamColour) ? `#${teamColour}` : '#666666';
 }
 
 /**
@@ -102,6 +119,9 @@ export function formatDateRange(startStr, endStr) {
   const sDay = start.getUTCDate();
   const eDay = end.getUTCDate();
 
+  if (sMonth === eMonth && sDay === eDay) {
+    return `${sMonth} ${sDay}`;
+  }
   if (sMonth === eMonth) {
     return `${sMonth} ${sDay}–${eDay}`;
   }
@@ -148,7 +168,10 @@ export function createSkeletonRows(count, container) {
 /**
  * Intersection Observer for reveal animations
  */
+let revealObserver = null;
+
 export function setupRevealAnimations() {
+  if (revealObserver) revealObserver.disconnect();
   const observer = new IntersectionObserver((entries) => {
     entries.forEach(entry => {
       if (entry.isIntersecting) {
@@ -158,7 +181,8 @@ export function setupRevealAnimations() {
     });
   }, { threshold: 0.1, rootMargin: '0px 0px -40px 0px' });
 
-  document.querySelectorAll('.reveal').forEach(el => observer.observe(el));
+  document.querySelectorAll('.reveal:not(.visible)').forEach(el => observer.observe(el));
+  revealObserver = observer;
   return observer;
 }
 
@@ -286,6 +310,16 @@ export const DRIVER_NATIONALITY = {
   ANT: { country: 'Italy', code: 'it' },
   LIN: { country: 'United Kingdom', code: 'gb' },
 };
+
+const MODERN_NATIONALITY = { ...DRIVER_NATIONALITY };
+
+/**
+ * Driver codes repeat across eras (ALB is Albon today, Alboreto in 1988), so set the
+ * nationalities that belong to the season on screen. Pass [acronym, {country, code}] pairs.
+ */
+export function useSeasonNationalities(pairs) {
+  Object.assign(DRIVER_NATIONALITY, MODERN_NATIONALITY, Object.fromEntries(pairs));
+}
 
 /**
  * Get miniature country flag image tag via flagcdn

@@ -19,7 +19,12 @@ const FEEDBACK_CONFIG = {
 };
 
 function ensureOverlay() {
-  if (overlay) return overlay;
+  if (overlay) {
+    // The clear-cache dialog narrows this shared modal; restore the normal width for the others
+    const shared = document.getElementById('feedback-modal');
+    if (shared) shared.style.maxWidth = '580px';
+    return overlay;
+  }
   overlay = document.getElementById('feedback-modal-overlay');
   if (!overlay) {
     overlay = document.createElement('div');
@@ -57,7 +62,7 @@ export function showSupportModal() {
   const modal = document.getElementById('feedback-modal');
   modal.innerHTML = `
     <button class="driver-modal-close" id="fbm-close" aria-label="Close">✕</button>
-    <div style="padding: var(--space-2xl) var(--space-lg); text-align: center; font-family:'Outfit', sans-serif; position: relative; z-index: 5;">
+    <div style="padding: var(--space-2xl) var(--space-lg); text-align: center; font-family:'Archivo', sans-serif; position: relative; z-index: 5;">
       <div class="success-checkmark-circle" style="background: rgba(225, 6, 0, 0.08); border-color: var(--f1-red); color: var(--f1-red); margin: 0 auto 20px auto; box-shadow: 0 0 25px rgba(225, 6, 0, 0.15);">
         <i class="fa-solid fa-mug-hot"></i>
       </div>
@@ -94,7 +99,7 @@ export function showFeedbackModal() {
 
   modal.innerHTML = `
     <button class="driver-modal-close" id="fbm-close" aria-label="Close">✕</button>
-    <div style="padding: var(--space-xl) var(--space-lg); font-family:'Outfit', sans-serif; position: relative; z-index: 5;">
+    <div style="padding: var(--space-xl) var(--space-lg); font-family:'Archivo', sans-serif; position: relative; z-index: 5;">
       <h2 style="font-weight: 800; font-size: 1.5rem; color: var(--text-primary); margin-bottom: 4px; display:flex; align-items:center; gap:8px;">
         <i class="fa-solid fa-comments" style="color: var(--f1-red);"></i> Send Feedback
       </h2>
@@ -128,13 +133,13 @@ export function showFeedbackModal() {
 
         <div class="feedback-group">
           <label class="feedback-label" for="fb-message">Message <span style="color:var(--f1-red);">*</span></label>
-          <textarea id="fb-message" class="feedback-textarea" placeholder="Tell us more details..." required></textarea>
+          <textarea id="fb-message" maxlength="4000" class="feedback-textarea" placeholder="Tell us more details..." required></textarea>
         </div>
 
         <div class="feedback-group">
-          <label class="feedback-label" for="fb-email">Email Address <span style="color:var(--text-muted);text-transform:none;font-size:0.7rem;font-weight:normal;">(Optional — for follow-ups)</span></label>
-          <input type="email" id="fb-email" class="feedback-input" placeholder="name@example.com">
-          <span style="display:block; font-size:0.68rem; color:var(--text-muted); margin-top:4px; line-height:1.3;"><i class="fa-solid fa-circle-info" style="color:var(--f1-red); margin-right:3px;"></i> We will only contact you about this feedback. Never shared or sold.</span>
+          <label class="feedback-label" for="fb-email">Email Address <span style="color:var(--text-muted);text-transform:none;font-size:0.74rem;font-weight:normal;">(Optional — for follow-ups)</span></label>
+          <input type="email" id="fb-email" maxlength="254" class="feedback-input" placeholder="name@example.com">
+          <span style="display:block; font-size:0.74rem; color:var(--text-muted); margin-top:4px; line-height:1.3;"><i class="fa-solid fa-circle-info" style="color:var(--f1-red); margin-right:3px;"></i> We will only contact you about this feedback. Never shared or sold.</span>
         </div>
 
         <div class="feedback-group" style="margin-top: 14px;">
@@ -270,7 +275,7 @@ export function showFeedbackModal() {
           <div class="success-checkmark-circle">
             <i class="fa-solid fa-check"></i>
           </div>
-          <h2 style="font-family:'Outfit', sans-serif; font-weight: 800; font-size: 1.5rem; color: var(--text-primary); margin-bottom: 8px;">Feedback Submitted!</h2>
+          <h2 style="font-family:'Archivo', sans-serif; font-weight: 800; font-size: 1.5rem; color: var(--text-primary); margin-bottom: 8px;">Feedback Submitted!</h2>
           <p style="font-size: 0.85rem; color: var(--text-secondary); max-width: 340px; line-height: 1.5; margin: 0 auto;">
             Thank you for helping us refine PitCorner! We read every single bug report and feature request to build the ultimate dashboard.
           </p>
@@ -325,7 +330,7 @@ function showSupportToast(platform) {
     padding: 12px 24px;
     border-radius: 100px;
     color: var(--text-primary);
-    font-family: 'Outfit', sans-serif;
+    font-family: 'Archivo', sans-serif;
     font-size: 0.82rem;
     font-weight: 600;
     z-index: 3000;
@@ -362,7 +367,7 @@ export function showPrivacyModal() {
   modal.style.maxWidth = '580px';
   modal.innerHTML = `
     <button class="driver-modal-close" id="fbm-close" aria-label="Close">✕</button>
-    <div style="padding: var(--space-xl) var(--space-lg); font-family:'Outfit', sans-serif; position: relative; z-index: 5; max-height: 80vh; display: flex; flex-direction: column;">
+    <div style="padding: var(--space-xl) var(--space-lg); font-family:'Archivo', sans-serif; position: relative; z-index: 5; max-height: 80vh; display: flex; flex-direction: column;">
       <h2 style="font-weight: 800; font-size: 1.5rem; color: var(--text-primary); margin-bottom: 4px; display:flex; align-items:center; gap:10px;">
         <i class="fa-solid fa-shield-halved" style="color: var(--f1-red);"></i> Privacy Policy
       </h2>
@@ -432,7 +437,7 @@ export function showChangelogModal() {
   const modal = document.getElementById('feedback-modal');
   modal.innerHTML = `
     <button class="driver-modal-close" id="fbm-close" aria-label="Close">✕</button>
-    <div style="padding: var(--space-xl) var(--space-lg); font-family:'Outfit', sans-serif; position: relative; z-index: 5; max-height: 80vh; display: flex; flex-direction: column;">
+    <div style="padding: var(--space-xl) var(--space-lg); font-family:'Archivo', sans-serif; position: relative; z-index: 5; max-height: 80vh; display: flex; flex-direction: column;">
       <h2 style="font-weight: 800; font-size: 1.5rem; color: var(--text-primary); margin-bottom: 4px; display:flex; align-items:center; gap:8px;">
         <i class="fa-solid fa-clock-rotate-left" style="color: var(--f1-red);"></i> PitCorner Changelog
       </h2>
@@ -443,10 +448,92 @@ export function showChangelogModal() {
       <div style="flex: 1; overflow-y: auto; padding-right: 8px;" class="custom-scrollbar">
         <div class="changelog-timeline">
 
+          <!-- v4.1.0 -->
+          <div class="changelog-card">
+            <div class="changelog-header">
+              <div class="changelog-version">v4.1.0 <span class="new-badge">Current</span></div>
+              <div class="changelog-date">December 27, 2026</div>
+            </div>
+            <ul class="changelog-list">
+              <li class="changelog-item">
+                <span class="changelog-tag added">Added</span>
+                <span>Telemetry for every session since 2023: compare any two laps by speed, throttle, brake and gear, see on a track map who was faster where, and replay both laps together.</span>
+              </li>
+              <li class="changelog-item">
+                <span class="changelog-tag added">Added</span>
+                <span>Lap times and position charts for races since 1996, and pit stops since 2011.</span>
+              </li>
+            </ul>
+          </div>
+
+          <!-- v4.0.0 -->
+          <div class="changelog-card">
+            <div class="changelog-header">
+              <div class="changelog-version">v4.0.0</div>
+              <div class="changelog-date">December 27, 2026</div>
+            </div>
+            <ul class="changelog-list">
+              <li class="changelog-item">
+                <span class="changelog-tag improved">Improved</span>
+                <span>New look: the home page now opens with TV-style timing towers for drivers and teams, next to the latest and next race.</span>
+              </li>
+              <li class="changelog-item">
+                <span class="changelog-tag improved">Improved</span>
+                <span>Simpler to use: clearer names (Races, Compare, What if), fewer boxes, larger buttons and text, and controls that work the same everywhere.</span>
+              </li>
+              <li class="changelog-item">
+                <span class="changelog-tag added">Added</span>
+                <span>Our own F1 icon set: helmet, car, podium, tyre, grid slots and more.</span>
+              </li>
+            </ul>
+          </div>
+
+          <!-- v3.4.0 -->
+          <div class="changelog-card">
+            <div class="changelog-header">
+              <div class="changelog-version">v3.4.0</div>
+              <div class="changelog-date">December 27, 2026</div>
+            </div>
+            <ul class="changelog-list">
+              <li class="changelog-item">
+                <span class="changelog-tag improved">Improved</span>
+                <span>Much faster loading: seasons from 2023 are prepared in advance, so visitors no longer wait for every race to download.</span>
+              </li>
+              <li class="changelog-item">
+                <span class="changelog-tag fixed">Fixed</span>
+                <span>No more false champion: a season that is still loading now shows its progress instead of crowning whoever leads so far.</span>
+              </li>
+              <li class="changelog-item">
+                <span class="changelog-tag fixed">Fixed</span>
+                <span>Official points for older seasons: totals now follow the rules of the time, so 1988 correctly goes to Ayrton Senna.</span>
+              </li>
+              <li class="changelog-item">
+                <span class="changelog-tag fixed">Fixed</span>
+                <span>Your picks stay put: opened races, head-to-head pairs and sandbox edits are no longer reset while results load in the background.</span>
+              </li>
+              <li class="changelog-item">
+                <span class="changelog-tag fixed">Fixed</span>
+                <span>Sandbox: opening a race no longer marks it as modified, clearing the cache keeps your edits, and scoring starts from the rules of the selected season.</span>
+              </li>
+              <li class="changelog-item">
+                <span class="changelog-tag improved">Improved</span>
+                <span>Mobile: roomier tables, side-by-side head-to-head, a simpler top bar and larger buttons.</span>
+              </li>
+              <li class="changelog-item">
+                <span class="changelog-tag improved">Improved</span>
+                <span>Points Tracker: driver labels on every line, dashed lines for teammates, and charts that redraw when you rotate your phone.</span>
+              </li>
+              <li class="changelog-item">
+                <span class="changelog-tag improved">Improved</span>
+                <span>Readability: brighter text, visible keyboard focus, and a loading card that no longer covers the menu.</span>
+              </li>
+            </ul>
+          </div>
+
           <!-- v3.3.0 -->
           <div class="changelog-card">
             <div class="changelog-header">
-              <div class="changelog-version">v3.3.0 <span class="new-badge" style="background: rgba(255, 215, 0, 0.14); border-color: rgba(255, 215, 0, 0.35); color: #ffd700;">Current</span></div>
+              <div class="changelog-version">v3.3.0</div>
               <div class="changelog-date">November 8, 2026</div>
             </div>
             <ul class="changelog-list">
@@ -1465,7 +1552,7 @@ export function showRoadmapModal() {
   const modal = document.getElementById('feedback-modal');
   modal.innerHTML = `
     <button class="driver-modal-close" id="fbm-close" aria-label="Close">✕</button>
-    <div style="padding: var(--space-xl) var(--space-lg); font-family:'Outfit', sans-serif; position: relative; z-index: 5; max-height: 80vh; display: flex; flex-direction: column;">
+    <div style="padding: var(--space-xl) var(--space-lg); font-family:'Archivo', sans-serif; position: relative; z-index: 5; max-height: 80vh; display: flex; flex-direction: column;">
       <h2 style="font-weight: 800; font-size: 1.5rem; color: var(--text-primary); margin-bottom: 4px; display:flex; align-items:center; gap:8px;">
         <i class="fa-solid fa-lightbulb" style="color: var(--f1-red);"></i> Planned Features &amp; Ideas
       </h2>
@@ -1653,7 +1740,7 @@ export function showClearCacheModal(year, onClearSeason, onClearAll) {
   modal.style.maxWidth = '500px';
   modal.innerHTML = `
     <button class="driver-modal-close" id="fbm-close" aria-label="Close">✕</button>
-    <div style="padding: var(--space-xl) var(--space-lg); font-family:'Outfit', sans-serif; position: relative; z-index: 5;">
+    <div style="padding: var(--space-xl) var(--space-lg); font-family:'Archivo', sans-serif; position: relative; z-index: 5;">
       <h2 style="font-weight: 800; font-size: 1.5rem; color: var(--text-primary); margin-bottom: 8px; display:flex; align-items:center; gap:10px;">
         <i class="fa-solid fa-trash-can" style="color: var(--f1-red);"></i> Clear Data Cache
       </h2>
@@ -1668,7 +1755,7 @@ export function showClearCacheModal(year, onClearSeason, onClearAll) {
             <strong style="color: var(--text-primary); font-size: 0.95rem; display:flex; align-items:center; gap:8px;">
               <i class="fa-solid fa-calendar-day" style="color: var(--f1-red);"></i> Clear viewed ${year} season only
             </strong>
-            <span class="changelog-tag improved" style="margin: 0; padding: 2px 6px; font-size: 0.65rem;">Recommended</span>
+            <span class="changelog-tag improved" style="margin: 0; padding: 2px 6px; font-size: 0.74rem;">Recommended</span>
           </div>
           <p style="font-size: 0.78rem; color: var(--text-muted); line-height: 1.4; margin: 0;">
             Wipes cached telemetry, race results, and standings only for the selected viewed year from IndexedDB. Other seasons will remain cached.

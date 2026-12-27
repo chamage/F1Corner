@@ -13,8 +13,8 @@ export function openSeasonPickerModal(currentYear, availableYears, onYearSelect)
       <div class="season-modal">
         <button class="season-modal-close" id="season-picker-close" aria-label="Close">✕</button>
         <div class="season-modal-header">
-          <h2>SELECT CHAMPIONSHIP SEASON</h2>
-          <p>Explore Formula 1 seasons from 1950 to 2026</p>
+          <h2>Choose a season</h2>
+          <p>Any season from 1950 to ${Math.max(...availableYears)}</p>
         </div>
         <div class="season-modal-body">
           <div class="season-decades-column" id="season-decades-list"></div>
@@ -65,7 +65,7 @@ export function openSeasonPickerModal(currentYear, availableYears, onYearSelect)
       // On mobile screens, hide the right icon to keep it clean
       btn.innerHTML = `
         <span>${decade}s</span>
-        <i class="fa-solid fa-chevron-right" style="font-size:0.6rem;opacity:0.6;"></i>
+        <i class="fa-solid fa-chevron-right" style="font-size:0.74rem;opacity:0.6;"></i>
       `;
       
       btn.addEventListener('click', () => {

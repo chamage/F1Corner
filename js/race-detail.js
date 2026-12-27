@@ -3,15 +3,26 @@
 // Lazy-loads heavy charts and feeds to avoid API timeouts
 // =============================================
 
-import { getLaps, getStints, getPits, getOvertakes, getSessionDrivers, getRaceControl, getWeather, getIntervals, getPositions, getMeetingSessions, getStartingGrid, getFinishingOrder, clearSessionsAPICache, getCacheStats, isApiLocked, getApiLockoutState } from './api.js';
+import { getLaps, getStints, getPits, getOvertakes, getSessionDrivers, getRaceControl, getWeather, getIntervals, getPositions, getMeetingSessions, getStartingGrid, getFinishingOrder, getHistoricalDetail, getHistoricalLaps, getHistoricalPits, clearSessionsAPICache, getCacheStats, isApiLocked, getApiLockoutState } from './api.js';
 import { getSeasonData, getResultsForSession, clearMeetingCompilerCache } from './season-data.js';
 import { formatLapTime, formatGap, getTeamColor, getCompoundColor, getCompoundClass, getDriverFlagImg, DRIVER_NATIONALITY, getPointsForPosition, isPast, buildDriverMap, formatDateRange, $, $$ } from './utils.js';
-import { drawLineChart, drawPositionChart } from './charts.js';
+import { drawLineChart, drawPositionChart, withTeammateDashes } from './charts.js';
+import { renderTelemetry, stopTelemetry } from './telemetry.js';
 import { setStandingsRound } from './standings.js';
 import { isFavoriteDriver, isFavoriteTeam, toggleFavoriteDriver } from './favorites.js';
 
 let currentTab = 'results';
 let raceDataCache = null;
+let raceDetailLoadId = 0;
+let weatherLoadId = 0;
+
+/** Remember what is on screen before a request, to check it's still there afterwards. */
+function snapshotView() {
+  return { cache: raceDataCache, sessionKey: raceDataCache?.sessionKey, tab: currentTab };
+}
+function isStillOpen(view) {
+  return raceDataCache === view.cache && raceDataCache?.sessionKey === view.sessionKey && currentTab === view.tab;
+}
 
 window.addEventListener('pitcorner:favorites-changed', () => {
   const sec = document.getElementById('race-detail');
@@ -813,9 +824,20 @@ function updateTabVisibility(sessionName) {
   const showGrid = hasStartingGridTab(sessionName);
   const isSprintMode = sessionName === 'Sprint' || sessionName === 'Sprint Qualifying' || sessionName === 'Sprint Shootout';
   
+  const old = getHistoricalDetail(raceDataCache?.sessionKey);
+
   tabs.forEach(btn => {
     const tab = btn.dataset.tab;
-    if (tab === 'positions' || tab === 'overtakes') {
+    if (tab === 'strategy') btn.textContent = old ? 'Pit stops' : 'Strategy';
+    if (tab === 'telemetry' || tab === 'incidents') {
+      btn.style.display = old ? 'none' : '';
+    } else if (old && tab === 'overtakes') {
+      btn.style.display = 'none';
+    } else if (tab === 'laptimes' || (old && tab === 'positions')) {
+      btn.style.display = !old || old.laps ? '' : 'none';
+    } else if (tab === 'strategy') {
+      btn.style.display = !old || old.pits ? '' : 'none';
+    } else if (tab === 'positions' || tab === 'overtakes') {
       btn.style.display = isRace ? '' : 'none';
     } else if (tab === 'grid') {
       btn.style.display = showGrid ? '' : 'none';
@@ -826,13 +848,14 @@ function updateTabVisibility(sessionName) {
   });
 
   // If current tab is hidden, fallback to results
-  if ((!isRace && (currentTab === 'positions' || currentTab === 'overtakes')) || (!showGrid && currentTab === 'grid') || (!isQuali && currentTab === 'gaps')) {
+  if ([...tabs].some(b => b.dataset.tab === currentTab && b.style.display === 'none')) {
     currentTab = 'results';
     tabs.forEach(b => b.classList.toggle('active', b.dataset.tab === 'results'));
   }
 }
 
-export async function loadRaceDetail(sessionKey, meetingInfo) {
+export async function loadRaceDetail(sessionKey, meetingInfo, { scroll = true } = {}) {
+  const loadId = ++raceDetailLoadId;
   const section = $('#race-detail');
   const header = $('#race-detail-header');
   const content = $('#race-detail-content');
@@ -845,7 +868,7 @@ export async function loadRaceDetail(sessionKey, meetingInfo) {
     section.style.display = 'block';
     section.classList.add('active-tab');
     section.querySelectorAll('.reveal').forEach(el => el.classList.add('visible'));
-    section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (scroll) section.scrollIntoView({ behavior: 'smooth', block: 'start' });
   } else {
     section.style.display = 'none';
     section.classList.remove('active-tab');
@@ -894,6 +917,8 @@ export async function loadRaceDetail(sessionKey, meetingInfo) {
       }
     }
 
+    if (loadId !== raceDetailLoadId) return; // another race was opened meanwhile
+
     // Filter to completed sessions and sort by weekend chronological order
     const completedSessions = allMeetingSessions.filter(s => isPast(s.date_end) && !s.is_cancelled);
     completedSessions.sort((a, b) => {
@@ -923,6 +948,13 @@ export async function loadRaceDetail(sessionKey, meetingInfo) {
       };
     }
 
+    // The season may still be syncing: fetch this race's classification directly instead of showing it as missing
+    const raceEntry = sessions['Race'];
+    if (raceEntry && raceEntry.results.length === 0) {
+      raceEntry.results = await getFinishingOrder(raceEntry.session_key).catch(() => []);
+      if (loadId !== raceDetailLoadId) return;
+    }
+
     // Default to the Race session if it has results (or is only session), otherwise fall back to the latest completed session with results
     let defaultSessionName = sessions['Race'] ? 'Race' : (completedSessions.length > 0 ? completedSessions[completedSessions.length - 1].session_name : 'Race');
     if (sessions['Race'] && (!sessions['Race'].results || sessions['Race'].results.length === 0)) {
@@ -940,6 +972,7 @@ export async function loadRaceDetail(sessionKey, meetingInfo) {
       if (defaultDrivers && defaultDrivers.length > 0) {
         drivers = defaultDrivers;
       }
+      if (loadId !== raceDetailLoadId) return;
     }
 
     // Render session pills if there are multiple sessions
@@ -976,15 +1009,15 @@ export async function loadRaceDetail(sessionKey, meetingInfo) {
             <span>${meetingInfo.circuit_short_name}, ${meetingInfo.country_name}</span>
             <span id="race-schedule-divider" style="color:rgba(255,255,255,0.06); display:none;">|</span>
             <button id="race-detail-schedule-btn" style="display:none; background:none; border:none; color:var(--f1-red); font-family:inherit; font-size:0.75rem; font-weight:700; cursor:pointer; padding:0; align-items:center; gap:4px; outline:none; transition:color var(--transition-fast);">
-              <i class="fa-regular fa-calendar-days"></i> View Weekend Schedule
+              <i class="ic ic-calendar" aria-hidden="true"></i>Session times
             </button>
             <span id="race-standings-divider" style="color:rgba(255,255,255,0.06); display:none;">|</span>
             <button id="race-detail-standings-btn" style="display:none; background:none; border:none; color:var(--text-secondary); font-family:inherit; font-size:0.75rem; font-weight:700; cursor:pointer; padding:0; align-items:center; gap:4px; outline:none; transition:color var(--transition-fast);">
-              <i class="fa-solid fa-trophy"></i> Standings After Race
+              <i class="ic ic-podium" aria-hidden="true"></i>Standings after this race
             </button>
             <span id="race-clear-cache-divider" style="color:rgba(255,255,255,0.06); display:none;">|</span>
             <button id="race-detail-clear-cache-btn" style="display:none; background:none; border:none; color:var(--text-muted); font-family:inherit; font-size:0.75rem; font-weight:700; cursor:pointer; padding:0; align-items:center; gap:4px; outline:none; transition:color var(--transition-fast);">
-              <i class="fa-solid fa-arrows-rotate"></i> Clear Cache
+              <i class="ic ic-reload" aria-hidden="true"></i>Reload data
             </button>
           </div>
         </div>
@@ -1071,7 +1104,7 @@ export async function loadRaceDetail(sessionKey, meetingInfo) {
           console.error('[Race Detail] Clear cache failed:', err);
           alert('Failed to clear cache: ' + err.message);
           clearCacheBtn.disabled = false;
-          clearCacheBtn.innerHTML = '<i class="fa-solid fa-arrows-rotate"></i> Clear Cache';
+          clearCacheBtn.innerHTML = '<i class="ic ic-reload" aria-hidden="true"></i>Reload data';
         }
       });
     }
@@ -1128,7 +1161,7 @@ export async function loadRaceDetail(sessionKey, meetingInfo) {
     ]).then(([laps, pits, overtakes, intervals, startingGrid]) => {
       // Safely update cache if we are still viewing the same race session
       if (raceDataCache && raceDataCache.sessionKey === activeSessionKey) {
-        raceDataCache.laps = laps;
+        raceDataCache.laps = raceDataCache.fullLaps || laps;
         raceDataCache.pits = pits;
         raceDataCache.overtakes = enrichOvertakesWithLaps(overtakes, laps);
         raceDataCache.intervals = intervals;
@@ -1175,6 +1208,7 @@ export async function loadRaceDetail(sessionKey, meetingInfo) {
     });
 
   } catch (err) {
+    if (loadId !== raceDetailLoadId) return;
     console.error('Race detail load failed:', err);
     content.innerHTML = '<div class="no-data"><div class="no-data-text">Failed to load race data</div></div>';
   }
@@ -1198,12 +1232,14 @@ function setupTabs() {
 function renderTab() {
   const content = $('#race-detail-content');
   if (!raceDataCache) return;
+  stopTelemetry();
 
   switch (currentTab) {
     case 'results': renderResults(content); break;
     case 'grid': loadAndRenderStartingGrid(content); break;
     case 'gaps': loadAndRenderGaps(content); break;
     case 'laptimes': loadAndRenderLapTimes(content); break;
+    case 'telemetry': loadAndRenderTelemetry(content); break;
     case 'positions': loadAndRenderPositions(content); break;
     case 'strategy': loadAndRenderStrategy(content); break;
     case 'overtakes': loadAndRenderOvertakes(content); break;
@@ -1241,21 +1277,21 @@ function renderResults(container) {
         : `Official classification and lap telemetry for ${sessionLabel} at ${mInfo.meeting_name || 'this Grand Prix'} are not yet available from OpenF1.`;
 
       const otherSessionBtns = availableCompleted.map(s => `
-        <button type="button" class="rd-locked-session-switch" data-target-session="${s.session_name}" style="background:rgba(255,255,255,0.06);border:1px solid var(--border-subtle);color:var(--text-primary);padding:8px 14px;border-radius:8px;font-family:'Outfit',sans-serif;font-size:0.8rem;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:6px;">
+        <button type="button" class="rd-locked-session-switch" data-target-session="${s.session_name}" style="background:rgba(255,255,255,0.06);border:1px solid var(--border-subtle);color:var(--text-primary);padding:8px 14px;border-radius:8px;font-family:'Archivo',sans-serif;font-size:0.8rem;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:6px;">
           <i class="fa-solid fa-flag-checkered" style="color:var(--f1-red);"></i> View ${s.session_name} Results
         </button>
       `).join('');
 
       container.innerHTML = `
         <div class="no-data" style="padding:32px 24px;border:1px solid rgba(225,6,0,0.22);background:linear-gradient(145deg, rgba(225,6,0,0.06), rgba(15,15,22,0.75));border-radius:14px;max-width:680px;margin:16px auto;">
-          <div style="display:inline-flex;align-items:center;gap:8px;padding:4px 12px;border-radius:999px;background:rgba(225,6,0,0.14);border:1px solid rgba(225,6,0,0.35);color:#ff5a52;font-family:'Outfit',sans-serif;font-size:0.72rem;font-weight:800;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:12px;">
+          <div style="display:inline-flex;align-items:center;gap:8px;padding:4px 12px;border-radius:999px;background:rgba(225,6,0,0.14);border:1px solid rgba(225,6,0,0.35);color:#ff5a52;font-family:'Archivo',sans-serif;font-size:0.74rem;font-weight:800;margin-bottom:12px;">
             <span style="width:7px;height:7px;border-radius:50%;background:#e10600;display:inline-block;"></span>
             ${locked ? 'OpenF1 Live Session Lockout' : 'Weekend In Progress'}
           </div>
-          <div class="no-data-text" style="font-family:'Outfit',sans-serif;font-size:1.15rem;font-weight:800;color:var(--text-primary);margin-bottom:8px;">${liveTitle}</div>
+          <div class="no-data-text" style="font-family:'Archivo',sans-serif;font-size:1.15rem;font-weight:800;color:var(--text-primary);margin-bottom:8px;">${liveTitle}</div>
           <div style="font-size:0.86rem;color:var(--text-secondary);line-height:1.55;max-width:560px;margin:0 auto 18px auto;">${liveDesc}</div>
           <div style="display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;">
-            <button type="button" id="rd-locked-schedule-btn" style="background:var(--f1-red);border:none;color:#fff;padding:9px 16px;border-radius:8px;font-family:'Outfit',sans-serif;font-size:0.8rem;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;gap:6px;">
+            <button type="button" id="rd-locked-schedule-btn" style="background:var(--f1-red);border:none;color:#fff;padding:9px 16px;border-radius:8px;font-family:'Archivo',sans-serif;font-size:0.8rem;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;gap:6px;">
               <i class="fa-regular fa-calendar-days"></i> View Weekend Schedule &amp; Countdown
             </button>
             ${otherSessionBtns}
@@ -1380,17 +1416,17 @@ function renderRaceResults(container) {
   let html = `
     <div class="rd-telemetry-kpi-grid">
       <div class="rd-kpi-tile">
-        <div class="rd-kpi-label"><i class="fa-solid fa-flag-checkered"></i> Race Distance</div>
+        <div class="rd-kpi-label"><i class="ic ic-flag" aria-hidden="true"></i> Distance</div>
         <div class="rd-kpi-val">${totalLaps} <span>Laps</span></div>
         <div class="rd-kpi-sub">${classified}/${starters} Classified${retirements > 0 ? ` • ${retirements} Ret` : ''}</div>
       </div>
       <div class="rd-kpi-tile">
-        <div class="rd-kpi-label"><i class="fa-solid fa-arrows-left-right" style="color:#60a5fa;"></i> Track Action</div>
+        <div class="rd-kpi-label"><i class="ic ic-overtake" aria-hidden="true"></i> Overtakes</div>
         <div class="rd-kpi-val">${overtakesCount}</div>
         <div class="rd-kpi-sub">${leaderChanges} Lead Change${leaderChanges === 1 ? '' : 's'}</div>
       </div>
       <div class="rd-kpi-tile">
-        <div class="rd-kpi-label"><i class="fa-solid fa-stopwatch" style="color:#c084fc;"></i> Fastest Lap</div>
+        <div class="rd-kpi-label"><i class="ic ic-stopwatch" aria-hidden="true"></i> Fastest Lap</div>
         <div class="rd-kpi-val mono" style="color:#c084fc;">${fastestLapTimeStr}</div>
         <div class="rd-kpi-sub">${flSubStr}</div>
       </div>
@@ -1485,25 +1521,25 @@ function renderRaceResults(container) {
 
     let statusText = '—';
     if (isDNS) {
-      statusText = '<span style="color:var(--text-muted);background:rgba(255,255,255,0.05);border:1px dashed var(--border-subtle);padding:2px 8px;border-radius:100px;font-size:0.68rem;font-weight:700;">DNS</span>';
+      statusText = '<span style="color:var(--text-muted);background:rgba(255,255,255,0.05);border:1px dashed var(--border-subtle);padding:2px 8px;border-radius:100px;font-size:0.74rem;font-weight:700;">DNS</span>';
     } else if (isDSQ) {
-      statusText = '<span style="color:var(--f1-red);background:rgba(239,68,68,0.1);border:1px solid var(--f1-red);padding:2px 8px;border-radius:100px;font-size:0.68rem;font-weight:700;">DSQ</span>';
+      statusText = '<span style="color:var(--f1-red);background:rgba(239,68,68,0.1);border:1px solid var(--f1-red);padding:2px 8px;border-radius:100px;font-size:0.74rem;font-weight:700;">DSQ</span>';
     } else if (isDNF) {
-      statusText = '<span style="color:#f87171;background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.2);padding:2px 8px;border-radius:100px;font-size:0.68rem;font-weight:700;">DNF</span>';
+      statusText = '<span style="color:#f87171;background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.2);padding:2px 8px;border-radius:100px;font-size:0.74rem;font-weight:700;">DNF</span>';
     } else {
       if (position === 1) {
-        statusText = '<span style="color:#ffd700;font-size:0.75rem;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;">Winner</span>';
+        statusText = '<span style="color:#ffd700;font-size:0.75rem;font-weight:700;">Winner</span>';
       } else {
         const entry = latestIntervals.get(driver_number);
         const maxLaps = laps ? maxSessionLap : 0;
         const lapsDiff = maxLaps - driverLapCount;
 
         if (laps && lapsDiff > 0 && lapsDiff < 10) {
-          statusText = `<span style="color:var(--text-secondary);font-size:0.72rem;font-weight:600;">+${lapsDiff} Lap${lapsDiff > 1 ? 's' : ''}</span>`;
+          statusText = `<span style="color:var(--text-secondary);font-size:0.74rem;font-weight:600;">+${lapsDiff} Lap${lapsDiff > 1 ? 's' : ''}</span>`;
         } else if (entry && entry.gap_to_leader != null) {
           const gapVal = parseFloat(entry.gap_to_leader);
           if (!isNaN(gapVal)) {
-            statusText = `<span style="color:var(--text-secondary);font-size:0.75rem;font-family:'JetBrains Mono',monospace;">+${gapVal.toFixed(3)}s</span>`;
+            statusText = `<span style="color:var(--text-secondary);font-size:0.75rem;font-family:'Archivo', sans-serif;">+${gapVal.toFixed(3)}s</span>`;
           } else {
             const stops = driverPits ? driverPits.length : 0;
             statusText = `<span style="color:var(--text-secondary);font-size:0.75rem;">${stops} Stop${stops !== 1 ? 's' : ''}</span>`;
@@ -1519,12 +1555,12 @@ function renderRaceResults(container) {
     const rowFavClass = isFavD ? 'fav-pinned-row' : (isFavT ? 'fav-team-member-row' : '');
 
     html += `
-      <tr class="clickable-driver-row ${rowFavClass}" data-driver-number="${driver_number}" style="cursor:pointer;" title="Click for driver race deep-dive stats">
+      <tr class="clickable-driver-row ${rowFavClass}" data-driver-number="${driver_number}" style="cursor:pointer;" tabindex="0" title="Click for driver race deep-dive stats">
         <td><span class="position-badge ${posClass}">${displayPos}</span></td>
         <td>
           <div class="driver-cell">
             <div class="team-color-bar" style="background:${teamColor}"></div>
-            <img class="driver-headshot" src="${d.headshot_url || ''}" alt="${d.name_acronym}" loading="lazy" onerror="this.style.display='none'" style="width:32px;height:32px;">
+            <img class="driver-headshot" src="${d.headshot_url || ''}" alt="${d.name_acronym}" loading="lazy" data-img-error="hide" style="width:32px;height:32px;">
             <div class="driver-info">
               <div class="driver-name" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                 <span>${d.full_name || d.name_acronym}</span>
@@ -1534,11 +1570,11 @@ function renderRaceResults(container) {
             </div>
           </div>
         </td>
-        <td style="color:var(--text-muted);font-size:0.8rem;">${d.team_name}${isFavT && !isFavD ? ' <i class="fa-solid fa-star fav-inline-star" style="opacity:0.7;font-size:0.62rem;" title="Pinned Favorite Team"></i>' : ''}</td>
+        <td style="color:var(--text-muted);font-size:0.8rem;">${d.team_name}${isFavT && !isFavD ? ' <i class="fa-solid fa-star fav-inline-star" style="opacity:0.7;font-size:0.74rem;" title="Pinned Favorite Team"></i>' : ''}</td>
         ${gridCellHtml}
         <td class="mono" style="font-size:0.8rem;">${driverLapCount}</td>
-        <td class="mono ${isFastest ? 'fastest-lap' : ''}" style="font-size:0.8rem;">${isDNS ? '—' : (bestLap ? formatLapTime(bestLap) : '…')} ${isFastest ? '<span style="color:#a855f7;font-size:0.65rem;margin-left:4px;" title="Fastest Lap">🟣</span>' : ''}</td>
-        <td class="points-cell" style="color:${pts > 0 ? 'var(--text-primary)' : 'var(--text-muted)'}">${pts || '—'}${awardFastestLap && isFastest && position <= 10 ? '<span style="color:#a855f7;font-size:0.65rem;margin-left:4px;" title="Includes +1 fastest lap bonus">+1</span>' : ''}</td>
+        <td class="mono ${isFastest ? 'fastest-lap' : ''}" style="font-size:0.8rem;">${isDNS ? '—' : (bestLap ? formatLapTime(bestLap) : '…')} ${isFastest ? '<span style="color:#a855f7;font-size:0.74rem;margin-left:4px;" title="Fastest Lap">🟣</span>' : ''}</td>
+        <td class="points-cell" style="color:${pts > 0 ? 'var(--text-primary)' : 'var(--text-muted)'}">${pts || '—'}${awardFastestLap && isFastest && position <= 10 ? '<span style="color:#a855f7;font-size:0.74rem;margin-left:4px;" title="Includes +1 fastest lap bonus">+1</span>' : ''}</td>
         <td style="text-align:center;">${statusText}</td>
       </tr>
     `;
@@ -1726,7 +1762,7 @@ function renderSessionResults(container) {
       let qGapHtml = '<span style="color:var(--text-muted);">—</span>';
 
       if (position === 1 && (entry.q3 || entry.q2 || entry.q1)) {
-        qGapHtml = '<span style="color:#ffd700;font-size:0.72rem;font-weight:800;">POLE</span>';
+        qGapHtml = '<span style="color:#ffd700;font-size:0.74rem;font-weight:800;">POLE</span>';
       } else if (stageInfo.reachedQ3) {
         if (entry.q3 && poleRef && entry.q3 >= poleRef) {
           const delta = entry.q3 - poleRef;
@@ -1752,7 +1788,7 @@ function renderSessionResults(container) {
           const pct = delta !== null ? Math.min(100, Math.max(4, (delta / 2.2) * 100)) : 0;
           qGapHtml = `
             <div class="inline-gap-cell" title="${delta !== null ? `+${delta.toFixed(3)}s to Q2 P1` : 'Eliminated in Q2'}">
-              <span class="mono" style="font-size:0.71rem;color:var(--text-muted);">${delta !== null ? `+${delta.toFixed(3)}s` : ''} <span style="opacity:0.75;font-size:0.64rem;">(OUT Q2)</span></span>
+              <span class="mono" style="font-size:0.74rem;color:var(--text-muted);">${delta !== null ? `+${delta.toFixed(3)}s` : ''} <span style="opacity:0.75;font-size:0.74rem;">(OUT Q2)</span></span>
               ${delta !== null ? `<div class="inline-gap-track"><div class="inline-gap-fill" style="width:${pct.toFixed(1)}%;background:${teamColor};opacity:0.65;"></div></div>` : ''}
             </div>
           `;
@@ -1772,7 +1808,7 @@ function renderSessionResults(container) {
           const pct = delta !== null ? Math.min(100, Math.max(4, (delta / 2.5) * 100)) : 0;
           qGapHtml = `
             <div class="inline-gap-cell" title="${delta !== null ? `+${delta.toFixed(3)}s to Q1 P1` : 'Eliminated in Q1'}">
-              <span class="mono" style="font-size:0.71rem;color:var(--text-muted);">${delta !== null ? `+${delta.toFixed(3)}s` : ''} <span style="opacity:0.75;font-size:0.64rem;">(OUT Q1)</span></span>
+              <span class="mono" style="font-size:0.74rem;color:var(--text-muted);">${delta !== null ? `+${delta.toFixed(3)}s` : ''} <span style="opacity:0.75;font-size:0.74rem;">(OUT Q1)</span></span>
               ${delta !== null ? `<div class="inline-gap-track"><div class="inline-gap-fill" style="width:${pct.toFixed(1)}%;background:${teamColor};opacity:0.55;"></div></div>` : ''}
             </div>
           `;
@@ -1796,20 +1832,20 @@ function renderSessionResults(container) {
       const isFastest = position === 1;
       let gapText = '<span style="color:var(--text-muted);">—</span>';
       if (position === 1 && bestLap) {
-        gapText = '<span style="color:#ffd700;font-size:0.72rem;font-weight:700;text-transform:uppercase;">P1</span>';
+        gapText = '<span style="color:#ffd700;font-size:0.74rem;font-weight:700;">P1</span>';
       } else if (bestLap && p1Best) {
         const delta = bestLap - p1Best;
         const pct = Math.min(100, Math.max(4, (delta / 2.5) * 100));
         gapText = `
           <div class="inline-gap-cell">
-            <span style="color:var(--text-secondary);font-size:0.8rem;font-family:'JetBrains Mono',monospace;">+${delta.toFixed(3)}s</span>
+            <span style="color:var(--text-secondary);font-size:0.8rem;font-family:'Archivo', sans-serif;">+${delta.toFixed(3)}s</span>
             <div class="inline-gap-track"><div class="inline-gap-fill" style="width:${pct.toFixed(1)}%;background:${teamColor};"></div></div>
           </div>
         `;
       }
 
       rowContent = `
-        <td class="mono ${isFastest ? 'fastest-lap' : ''}" style="font-size:0.8rem;">${bestLap ? formatLapTime(bestLap) : '—'} ${isFastest ? '<span style="color:#a855f7;font-size:0.65rem;margin-left:4px;" title="Fastest">🟣</span>' : ''}</td>
+        <td class="mono ${isFastest ? 'fastest-lap' : ''}" style="font-size:0.8rem;">${bestLap ? formatLapTime(bestLap) : '—'} ${isFastest ? '<span style="color:#a855f7;font-size:0.74rem;margin-left:4px;" title="Fastest">🟣</span>' : ''}</td>
         <td style="text-align:center;min-width:125px;">${gapText}</td>
       `;
     }
@@ -1820,7 +1856,7 @@ function renderSessionResults(container) {
         <td>
           <div class="driver-cell">
             <div class="team-color-bar" style="background:${teamColor}"></div>
-            <img class="driver-headshot" src="${d.headshot_url || ''}" alt="${d.name_acronym}" loading="lazy" onerror="this.style.display='none'" style="width:32px;height:32px;">
+            <img class="driver-headshot" src="${d.headshot_url || ''}" alt="${d.name_acronym}" loading="lazy" data-img-error="hide" style="width:32px;height:32px;">
             <div class="driver-info">
               <div class="driver-name" style="display:flex;align-items:center;gap:6px;">
                 <span>${d.full_name || d.name_acronym}</span>
@@ -1867,6 +1903,7 @@ function bindDriverRowClicks(container) {
 // ── Lazy-Load Tab Wrappers ──
 
 async function loadAndRenderStartingGrid(container) {
+  const view = snapshotView();
   if (raceDataCache.startingGrid !== null) {
     renderStartingGrid(container);
     return;
@@ -1877,11 +1914,13 @@ async function loadAndRenderStartingGrid(container) {
       fetchStartingGridForCurrentSession(),
       raceDataCache.laps ? Promise.resolve(raceDataCache.laps) : getLaps({ session_key: raceDataCache.sessionKey }).catch(() => [])
     ]);
+    if (!isStillOpen(view)) return;
     raceDataCache.startingGrid = startingGrid || [];
     if (!raceDataCache.laps && laps) raceDataCache.laps = laps;
     renderStartingGrid(container);
   } catch (e) {
     console.warn('[Starting Grid] Failed to load starting grid:', e);
+    if (!isStillOpen(view)) return;
     raceDataCache.startingGrid = [];
     renderStartingGrid(container);
   }
@@ -2029,7 +2068,7 @@ function renderStartingGrid(container) {
   if (gridEntries.length === 0) {
     container.innerHTML = `
       <div class="no-data">
-        <div class="no-data-icon"><i class="fa-solid fa-Grip-vertical fa-3x" style="color: var(--border-subtle); margin-bottom: var(--space-xs);"></i></div>
+        <div class="no-data-icon"><i class="fa-solid fa-grip-vertical fa-3x" style="color: var(--border-subtle); margin-bottom: var(--space-xs);"></i></div>
         <div class="no-data-text">No Starting Grid data available yet for this ${raceLabel}</div>
       </div>
     `;
@@ -2106,35 +2145,35 @@ function renderStartingGrid(container) {
 
   let html = `
     <!-- Starting Grid Telemetry KPI Strip -->
-    <div class="rd-kpi-strip" style="margin-bottom: 16px;">
-      <div class="rd-kpi-card">
-        <div class="rd-kpi-label"><i class="fa-solid fa-crown" style="color:#ffd700;"></i> Pole Position (P1)</div>
-        <div class="rd-kpi-value" style="display:flex;align-items:center;gap:6px;">
+    <div class="rd-telemetry-kpi-grid" style="margin-bottom: 16px;">
+      <div class="rd-kpi-tile">
+        <div class="rd-kpi-label"><i class="fa-solid fa-crown" style="color:#ffd700;"></i> Pole</div>
+        <div class="rd-kpi-val" style="display:flex;align-items:center;gap:6px;">
           ${poleDrv ? `${getDriverFlagImg(poleDrv.name_acronym)} <span>${poleDrv.full_name || poleDrv.name_acronym}</span>` : '—'}
         </div>
         <div class="rd-kpi-sub">${poleDrv?.team_name || ''}${poleEntry?.lapTime ? ` • <span class="mono" style="color:#a855f7;font-weight:700;">${formatLapTime(poleEntry.lapTime)}</span>` : ''}${poleEntry?.qualiPos && poleEntry.qualiPos !== 1 ? ` • <span style="color:#2ecc71;">Promoted from Q P${poleEntry.qualiPos}</span>` : ''}</div>
       </div>
 
-      <div class="rd-kpi-card">
-        <div class="rd-kpi-label"><i class="fa-solid fa-road" style="color:#3b82f6;"></i> Front Row Partner (P2)</div>
-        <div class="rd-kpi-value" style="display:flex;align-items:center;gap:6px;">
+      <div class="rd-kpi-tile">
+        <div class="rd-kpi-label"><i class="fa-solid fa-road" style="color:#3b82f6;"></i> Second on the grid</div>
+        <div class="rd-kpi-val" style="display:flex;align-items:center;gap:6px;">
           ${p2Drv ? `${getDriverFlagImg(p2Drv.name_acronym)} <span>${p2Drv.full_name || p2Drv.name_acronym}</span>` : '—'}
         </div>
         <div class="rd-kpi-sub">${isFrontRowLockout ? `<span style="color:#ffd700;font-weight:700;">🔒 ${poleDrv.team_name} Front Row Lockout</span>` : (p2Drv?.team_name || '—')}${frontRowGap ? ` • <span class="mono">${frontRowGap}</span>` : ''}</div>
       </div>
 
-      <div class="rd-kpi-card">
-        <div class="rd-kpi-label"><i class="fa-solid fa-scale-unbalanced" style="color:var(--f1-red);"></i> Grid Penalties &amp; Drops</div>
-        <div class="rd-kpi-value">${penalizedList.length > 0 ? `${penalizedList.length} Driver${penalizedList.length > 1 ? 's' : ''} Dropped` : '0 Grid Drops'}</div>
+      <div class="rd-kpi-tile">
+        <div class="rd-kpi-label"><i class="fa-solid fa-scale-unbalanced" style="color:var(--f1-red);"></i> Penalties</div>
+        <div class="rd-kpi-val">${penalizedList.length > 0 ? `${penalizedList.length} driver${penalizedList.length > 1 ? 's' : ''}` : 'None'}</div>
         <div class="rd-kpi-sub" style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;">
           ${penalizedList.length > 0 ? penaltySummaryPills : '<span style="color:#2ecc71;">Grid matches Qualifying order</span>'}
         </div>
       </div>
 
-      <div class="rd-kpi-card">
-        <div class="rd-kpi-label"><i class="fa-solid fa-flag-checkered" style="color:#2ecc71;"></i> Pole Outcome &amp; Top Charger</div>
-        <div class="rd-kpi-value" style="font-size:0.92rem;">${poleConversionSub}</div>
-        <div class="rd-kpi-sub">${biggestClimber ? `Top Gain: <strong>${biggestClimber.drv.name_acronym}</strong> (P${biggestClimber.entry.gridPos} → P${biggestClimber.entry.finishPos}, <span style="color:#2ecc71;font-weight:700;">▲${biggestClimber.gain}</span>)` : 'Click any starter card for session deep-dive'}</div>
+      <div class="rd-kpi-tile">
+        <div class="rd-kpi-label"><i class="fa-solid fa-flag-checkered" style="color:#2ecc71;"></i> From pole</div>
+        <div class="rd-kpi-val" style="font-size:0.92rem;">${poleConversionSub}</div>
+        <div class="rd-kpi-sub">${biggestClimber ? `Top Gain: <strong>${biggestClimber.drv.name_acronym}</strong> (P${biggestClimber.entry.gridPos} → P${biggestClimber.entry.finishPos}, <span style="color:#2ecc71;font-weight:700;">▲${biggestClimber.gain}</span>)` : ''}</div>
       </div>
     </div>
 
@@ -2149,14 +2188,14 @@ function renderStartingGrid(container) {
         <div class="sg-filter-pills" id="sg-filter-pills">
           <button type="button" class="sg-pill ${filterMode === 'all' ? 'active' : ''}" data-filter="all">All (${gridEntries.length})</button>
           <button type="button" class="sg-pill ${filterMode === 'changed' ? 'active' : ''}" data-filter="changed">
-            <i class="fa-solid fa-arrows-up-down"></i> Grid Shifts (${changedCount})
+            <i class="fa-solid fa-arrows-up-down"></i> Moved (${changedCount})
           </button>
           <button type="button" class="sg-pill ${filterMode === 'top10' ? 'active' : ''}" data-filter="top10">Top 10</button>
         </div>
 
         <div class="sg-view-toggle" id="sg-view-toggle">
           <button type="button" class="sg-view-btn ${viewMode === 'formation' ? 'active' : ''}" data-view="formation" title="2x2 Staggered Track Grid">
-            <i class="fa-solid fa-Grip"></i> Track Grid
+            <i class="fa-solid fa-grip"></i> Track Grid
           </button>
           <button type="button" class="sg-view-btn ${viewMode === 'table' ? 'active' : ''}" data-view="table" title="Qualifying vs Grid Comparison Table">
             <i class="fa-solid fa-table-list"></i> Table
@@ -2267,7 +2306,7 @@ function renderStartingGrid(container) {
           </div>
 
           <div class="sg-driver-main">
-            <img class="sg-driver-avatar" src="${d.headshot_url || ''}" alt="${d.name_acronym}" loading="lazy" onerror="this.style.display='none'">
+            <img class="sg-driver-avatar" src="${d.headshot_url || ''}" alt="${d.name_acronym}" loading="lazy" data-img-error="hide">
             <div class="sg-driver-meta">
               <div class="sg-driver-name-line">
                 ${getDriverFlagImg(d.name_acronym)}
@@ -2329,7 +2368,7 @@ function renderStartingGrid(container) {
                     <div class="sg-lap-box mono">${entry.lapTime ? formatLapTime(entry.lapTime) : '—'}</div>
                   </div>
                   <div class="sg-driver-main">
-                    <img class="sg-driver-avatar" src="${d.headshot_url || ''}" alt="${d.name_acronym}" loading="lazy" onerror="this.style.display='none'">
+                    <img class="sg-driver-avatar" src="${d.headshot_url || ''}" alt="${d.name_acronym}" loading="lazy" data-img-error="hide">
                     <div class="sg-driver-meta">
                       <div class="sg-driver-name-line">
                         ${getDriverFlagImg(d.name_acronym)}
@@ -2397,7 +2436,7 @@ function renderStartingGrid(container) {
                   <td>
                     <div class="driver-cell">
                       <div class="team-color-bar" style="background:${teamColor}"></div>
-                      <img class="driver-headshot" src="${d.headshot_url || ''}" alt="${d.name_acronym}" loading="lazy" onerror="this.style.display='none'" style="width:32px;height:32px;">
+                      <img class="driver-headshot" src="${d.headshot_url || ''}" alt="${d.name_acronym}" loading="lazy" data-img-error="hide" style="width:32px;height:32px;">
                       <div class="driver-info">
                         <div class="driver-name" style="display:flex;align-items:center;gap:6px;">
                           ${getDriverFlagImg(d.name_acronym)}
@@ -2658,26 +2697,26 @@ function renderGaps(container) {
 
   let html = `
     <!-- Qualifying / Pace Gap KPI Telemetry Strip -->
-    <div class="rd-kpi-strip" style="margin-bottom: 16px;">
-      <div class="rd-kpi-card">
+    <div class="rd-telemetry-kpi-grid" style="margin-bottom: 16px;">
+      <div class="rd-kpi-tile">
         <div class="rd-kpi-label"><i class="fa-solid fa-bolt" style="color:#ffd700;"></i> ${isPractice ? 'P1 vs P2 Margin' : 'Pole Margin (P1 vs P2)'}</div>
         <div class="rd-kpi-value mono" style="color:#ffd700;">${poleMargin !== null && poleMargin >= 0 ? `+${poleMargin.toFixed(3)}s` : '—'}</div>
         <div class="rd-kpi-sub">${p1Drv && p2Drv ? `<strong>${p1Drv.name_acronym}</strong> (${formatLapTime(poleTime)}) vs <strong>${p2Drv.name_acronym}</strong>` : (p1Drv ? p1Drv.full_name : activeSessionLabel)}</div>
       </div>
 
-      <div class="rd-kpi-card">
+      <div class="rd-kpi-tile">
         <div class="rd-kpi-label"><i class="fa-solid fa-scissors" style="color:var(--f1-red);"></i> ${q3BubbleTitle}</div>
         <div class="rd-kpi-value mono">${q3BubbleVal}</div>
         <div class="rd-kpi-sub">${q3BubbleSub}</div>
       </div>
 
-      <div class="rd-kpi-card">
+      <div class="rd-kpi-tile">
         <div class="rd-kpi-label"><i class="fa-solid fa-filter-circle-xmark" style="color:#f59e0b;"></i> ${q2BubbleTitle}</div>
         <div class="rd-kpi-value mono">${q2BubbleVal}</div>
         <div class="rd-kpi-sub">${q2BubbleSub}</div>
       </div>
 
-      <div class="rd-kpi-card">
+      <div class="rd-kpi-tile">
         <div class="rd-kpi-label"><i class="fa-solid fa-chart-line" style="color:#a855f7;"></i> ${avgEvoGain !== null ? 'Q1 → Q3 Track Evolution' : 'Fastest Lap Benchmark'}</div>
         <div class="rd-kpi-value mono" style="color:#c084fc;">${avgEvoGain !== null ? `${avgEvoGain >= 0 ? '-' : '+'}${Math.abs(avgEvoGain).toFixed(3)}s` : (poleTime ? formatLapTime(poleTime) : '—')}</div>
         <div class="rd-kpi-sub">${bestEvoDriver ? `Max jump: <strong>${bestEvoDriver.drv.name_acronym}</strong> (-${bestEvoDriver.gain.toFixed(3)}s in Q3)` : activeSessionLabel}</div>
@@ -3075,7 +3114,7 @@ function renderGaps(container) {
       <div class="qg-ladder-card">
         <div class="qg-section-subtitle">
           <span><i class="fa-solid fa-ruler-horizontal" style="color:var(--f1-red);margin-right:6px;"></i> Gap to Benchmark (Bar Length) • Lap Time &amp; Interval to Car Ahead in Parentheses</span>
-          <span class="mono" style="color:var(--text-muted);font-size:0.72rem;">Benchmark: ${refTime ? formatLapTime(refTime) : '—'}</span>
+          <span class="mono" style="color:var(--text-muted);font-size:0.74rem;">Benchmark: ${refTime ? formatLapTime(refTime) : '—'}</span>
         </div>
         <div class="qg-ladder-rows">
           ${rowsHtml}
@@ -3096,14 +3135,47 @@ function renderGaps(container) {
   bindDriverRowClicks(container);
 }
 
+/** Older races: about 13 small downloads, so show how far along it is. */
+async function loadHistoricalLaps(container, view) {
+  const cache = raceDataCache;
+  container.innerHTML = '<div class="no-data" role="status"><div class="no-data-text" id="old-laps-progress">Loading every lap of this race. This takes about 10 seconds the first time, then it\'s saved.</div><progress id="old-laps-bar" max="100" value="0"></progress></div>';
+  const laps = await getHistoricalLaps(view.sessionKey, (done, total) => {
+    const bar = container.querySelector('#old-laps-bar');
+    if (bar && isStillOpen(view) && total) bar.value = (done / total) * 100;
+  });
+  if (laps.length && raceDataCache === cache && cache.sessionKey === view.sessionKey) cache.fullLaps = laps;
+  return laps;
+}
+
+async function loadAndRenderTelemetry(container) {
+  const view = snapshotView();
+  if (!raceDataCache.laps) {
+    container.innerHTML = Array(4).fill('<div class="skeleton skeleton-row"></div>').join('');
+    const laps = await getLaps({ session_key: raceDataCache.sessionKey }).catch(() => []);
+    if (!isStillOpen(view)) return;
+    raceDataCache.laps = laps;
+  }
+  raceDataCache.telemetry = raceDataCache.telemetry || {};
+  renderTelemetry(container, {
+    sessionKey: raceDataCache.sessionKey,
+    laps: raceDataCache.laps,
+    order: raceDataCache.order,
+    driverMap: raceDataCache.driverMap,
+    state: raceDataCache.telemetry
+  });
+}
+
 async function loadAndRenderLapTimes(container) {
-  if (raceDataCache.laps) {
+  const view = snapshotView();
+  const old = getHistoricalDetail(raceDataCache.sessionKey);
+  if (old ? raceDataCache.fullLaps : raceDataCache.laps) {
     renderLapTimes(container);
     return;
   }
   container.innerHTML = Array(4).fill('<div class="skeleton skeleton-row"></div>').join('');
   try {
-    const laps = await getLaps({ session_key: raceDataCache.sessionKey });
+    const laps = old ? await loadHistoricalLaps(container, view) : await getLaps({ session_key: raceDataCache.sessionKey });
+    if (!isStillOpen(view)) return;
     raceDataCache.laps = laps;
     renderLapTimes(container);
   } catch (e) {
@@ -3112,13 +3184,16 @@ async function loadAndRenderLapTimes(container) {
 }
 
 async function loadAndRenderPositions(container) {
-  if (raceDataCache.laps) {
+  const view = snapshotView();
+  const old = getHistoricalDetail(raceDataCache.sessionKey);
+  if (old ? raceDataCache.fullLaps : raceDataCache.laps) {
     renderPositions(container);
     return;
   }
   container.innerHTML = Array(4).fill('<div class="skeleton skeleton-row"></div>').join('');
   try {
-    const laps = await getLaps({ session_key: raceDataCache.sessionKey });
+    const laps = old ? await loadHistoricalLaps(container, view) : await getLaps({ session_key: raceDataCache.sessionKey });
+    if (!isStillOpen(view)) return;
     raceDataCache.laps = laps;
     renderPositions(container);
   } catch (e) {
@@ -3127,6 +3202,21 @@ async function loadAndRenderPositions(container) {
 }
 
 async function loadAndRenderStrategy(container) {
+  const view = snapshotView();
+  if (getHistoricalDetail(raceDataCache.sessionKey)) {
+    if (!raceDataCache.fullPits) {
+      container.innerHTML = Array(4).fill('<div class="skeleton skeleton-row"></div>').join('');
+      const pits = await getHistoricalPits(view.sessionKey).catch(() => null);
+      if (!isStillOpen(view)) return;
+      if (!pits) {
+        container.innerHTML = '<div class="no-data"><div class="no-data-text">Pit stops could not be loaded. Open this tab again in a minute.</div></div>';
+        return;
+      }
+      raceDataCache.fullPits = pits;
+    }
+    renderHistoricalPits(container);
+    return;
+  }
   if (raceDataCache.stints && raceDataCache.pits) {
     renderStrategy(container);
     return;
@@ -3138,6 +3228,7 @@ async function loadAndRenderStrategy(container) {
       getPits({ session_key: raceDataCache.sessionKey }),
       raceDataCache.laps ? Promise.resolve(raceDataCache.laps) : getLaps({ session_key: raceDataCache.sessionKey })
     ]);
+    if (!isStillOpen(view)) return;
     raceDataCache.stints = stints;
     raceDataCache.pits = pits;
     raceDataCache.laps = laps;
@@ -3148,6 +3239,7 @@ async function loadAndRenderStrategy(container) {
 }
 
 async function loadAndRenderOvertakes(container) {
+  const view = snapshotView();
   if (raceDataCache.overtakes && raceDataCache.laps) {
     raceDataCache.overtakes = enrichOvertakesWithLaps(raceDataCache.overtakes, raceDataCache.laps);
     renderOvertakes(container);
@@ -3159,6 +3251,7 @@ async function loadAndRenderOvertakes(container) {
       raceDataCache.overtakes ? Promise.resolve(raceDataCache.overtakes) : getOvertakes({ session_key: raceDataCache.sessionKey }),
       raceDataCache.laps ? Promise.resolve(raceDataCache.laps) : getLaps({ session_key: raceDataCache.sessionKey })
     ]);
+    if (!isStillOpen(view)) return;
     raceDataCache.laps = laps;
     raceDataCache.overtakes = enrichOvertakesWithLaps(overtakes, laps);
     renderOvertakes(container);
@@ -3227,7 +3320,7 @@ function initInteractiveChart(canvas, tooltip, chartType, isEnlarged = false) {
       const cumArr = [];
       for (const l of dLaps) {
         cumTime += (l.lap_duration || 200);
-        cumArr.push({ lap: l.lap_number, cumTime });
+        cumArr.push({ lap: l.lap_number, cumTime, pos: l.position || null });
       }
       driverCumTime.set(dn, cumArr);
     }
@@ -3243,10 +3336,10 @@ function initInteractiveChart(canvas, tooltip, chartType, isEnlarged = false) {
         const cumArr = driverCumTime.get(dn);
         const entry = cumArr.find(c => c.lap === lap);
         if (entry) {
-          rankings.push({ dn, cumTime: entry.cumTime });
+          rankings.push({ dn, cumTime: entry.cumTime, pos: entry.pos });
         }
       }
-      rankings.sort((a, b) => a.cumTime - b.cumTime);
+      rankings.sort((a, b) => (a.pos && b.pos ? a.pos - b.pos : a.cumTime - b.cumTime));
       rankings.forEach((r, idx) => {
         const arr = positionsByLap.get(r.dn);
         if (arr) arr[lap - 1] = idx + 1;
@@ -3296,7 +3389,7 @@ function initInteractiveChart(canvas, tooltip, chartType, isEnlarged = false) {
   }
 
   function draw(hoveredIndex = undefined) {
-    const datasets = getFilteredDatasets();
+    const datasets = withTeammateDashes(getFilteredDatasets());
     const drawFunc = isLap ? drawLineChart : drawPositionChart;
     drawFunc(canvas, datasets, { xLabel: 'Lap', hoveredIndex, xLabels });
   }
@@ -3346,7 +3439,7 @@ function initInteractiveChart(canvas, tooltip, chartType, isEnlarged = false) {
                   <span style="width:6px; height:6px; background:${item.color}; border-radius:50%; display:inline-block;"></span>
                   <span style="color:var(--text-secondary);font-weight:600;">${item.label}</span>
                 </span>
-                <span style="font-family:\'JetBrains Mono\',monospace; color:#fff; font-weight:700;">${valStr}</span>
+                <span style="font-family:\'Archivo\', sans-serif; color:#fff; font-weight:700;">${valStr}</span>
               </div>`;
             });
             tooltipHtml += `</div>`;
@@ -3466,7 +3559,7 @@ function openEnlargedChartModal(chartType) {
 
   modal.innerHTML = `
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 20px; border-bottom:1px solid rgba(255,255,255,0.08); padding-bottom:12px;">
-      <div style="font-family:'Outfit',sans-serif; font-size:1.5rem; font-weight:800; color:#fff;">
+      <div style="font-family:'Archivo',sans-serif; font-size:1.5rem; font-weight:800; color:#fff;">
         ${isLap ? 'Lap Times' : 'Position Changes'} — Enlarged Focus View
       </div>
       <button id="modal-close-btn" style="background:none; border:none; color:#fff; font-size:1.8rem; cursor:pointer; outline:none; transition:color 150ms ease;">
@@ -3676,7 +3769,7 @@ function renderLapTimes(container) {
       ? `background:${color}22; border-color:${color}; color:#fff; font-weight:700;`
       : `background:rgba(255,255,255,0.01); border-color:rgba(255,255,255,0.06); color:var(--text-muted);`;
 
-    return `<button class="driver-filter-pill" data-driver="${dn}" style="cursor:pointer; display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border:1px solid; border-radius:100px; font-family:inherit; font-size:0.72rem; transition:all var(--transition-fast); ${activeStyle}">
+    return `<button class="driver-filter-pill" data-driver="${dn}" style="cursor:pointer; display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border:1px solid; border-radius:100px; font-family:inherit; font-size:0.74rem; transition:all var(--transition-fast); ${activeStyle}">
       <span style="width:8px; height:8px; background:${color}; border-radius:50%; display:inline-block;"></span>
       ${acronym}${isFavD ? ' ★' : ''}
     </button>`;
@@ -3705,7 +3798,7 @@ function renderLapTimes(container) {
             <span style="width:3px;height:16px;border-radius:2px;background:${color};display:inline-block;"></span>
             <strong style="font-size:0.82rem;">${p.d.name_acronym || `#${p.dn}`}</strong>
             ${isFavD ? '<i class="fa-solid fa-star fav-inline-star"></i>' : ''}
-            <span style="font-size:0.72rem;color:var(--text-muted);">${p.finishPos < 99 ? `(P${p.finishPos})` : ''}</span>
+            <span style="font-size:0.74rem;color:var(--text-muted);">${p.finishPos < 99 ? `(P${p.finishPos})` : ''}</span>
           </div>
         </td>
         <td class="mono" style="font-size:0.78rem;">${formatLapTime(p.best)}</td>
@@ -3720,7 +3813,7 @@ function renderLapTimes(container) {
   container.innerHTML = `
     <div class="rd-telemetry-kpi-grid" style="margin-bottom:16px;">
       <div class="rd-kpi-tile">
-        <div class="rd-kpi-label"><i class="fa-solid fa-bolt" style="color:#c084fc;"></i> Fastest Lap</div>
+        <div class="rd-kpi-label"><i class="ic ic-stopwatch" aria-hidden="true"></i> Fastest Lap</div>
         <div class="rd-kpi-val mono" style="color:#c084fc;">${sessionBestLap < Infinity ? formatLapTime(sessionBestLap) : '—'}</div>
         <div class="rd-kpi-sub">${flDrv ? `${flDrv.name_acronym} • Lap ${sessionBestLapNum}` : '—'}</div>
       </div>
@@ -3743,7 +3836,7 @@ function renderLapTimes(container) {
 
     <div class="chart-container" style="position: relative;">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: var(--space-xs); flex-wrap:wrap; gap:10px;">
-        <div class="chart-title" style="margin-bottom:0;">Lap-by-Lap Pace Telemetry</div>
+        <div class="chart-title" style="margin-bottom:0;">Pace lap by lap</div>
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
           <button type="button" id="laptimes-clean-toggle" class="rd-mini-chip ${raceDataCache.cleanPaceMode ? 'active' : ''}" title="Hide Safety Car / VSC slow laps (>114% of best) for clearer Y-axis scaling">
             <i class="fa-solid fa-wand-magic-sparkles"></i> Clean Pace Scale
@@ -3782,7 +3875,7 @@ function renderLapTimes(container) {
       <div class="chart-container" style="margin-top:18px;">
         <div class="chart-title" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
           <span><i class="fa-solid fa-ranking-star" style="color:var(--f1-red);margin-right:6px;"></i> Clean Race Pace &amp; Consistency Ranking</span>
-          <span style="font-size:0.72rem;font-weight:500;color:var(--text-muted);">Sorted by Median Clean Lap • Click driver for full telemetry</span>
+          <span style="font-size:0.74rem;font-weight:500;color:var(--text-muted);">Sorted by typical clean lap. Open a driver for details.</span>
         </div>
         <div style="overflow-x:auto;">
           <table class="results-table">
@@ -3921,7 +4014,7 @@ function renderPositions(container) {
     const cumArr = [];
     for (const l of dLaps) {
       cumTime += (l.lap_duration || 200);
-      cumArr.push({ lap: l.lap_number, cumTime });
+      cumArr.push({ lap: l.lap_number, cumTime, pos: l.position || null });
     }
     driverCumTime.set(dn, cumArr);
   }
@@ -3935,9 +4028,9 @@ function renderPositions(container) {
     const rankings = [];
     for (const dn of allDriversInSession) {
       const entry = driverCumTime.get(dn)?.find(c => c.lap === lap);
-      if (entry) rankings.push({ dn, cumTime: entry.cumTime });
+      if (entry) rankings.push({ dn, cumTime: entry.cumTime, pos: entry.pos });
     }
-    rankings.sort((a, b) => a.cumTime - b.cumTime);
+    rankings.sort((a, b) => (a.pos && b.pos ? a.pos - b.pos : a.cumTime - b.cumTime));
     if (rankings.length > 0) {
       const leaderDn = rankings[0].dn;
       lapsLedMap.set(leaderDn, (lapsLedMap.get(leaderDn) || 0) + 1);
@@ -3983,7 +4076,7 @@ function renderPositions(container) {
       <div class="rd-laps-led-card">
         <div class="rd-laps-led-header">
           <span><i class="fa-solid fa-crown" style="color:#ffd700;margin-right:6px;"></i> Laps Led Distribution</span>
-          <span style="color:var(--text-muted);font-size:0.72rem;">${leadersSorted.length} Leader${leadersSorted.length !== 1 ? 's' : ''} • ${leadSwaps} Lead Swap${leadSwaps !== 1 ? 's' : ''}</span>
+          <span style="color:var(--text-muted);font-size:0.74rem;">${leadersSorted.length} Leader${leadersSorted.length !== 1 ? 's' : ''} • ${leadSwaps} Lead Swap${leadSwaps !== 1 ? 's' : ''}</span>
         </div>
         <div class="rd-laps-led-track">${segs}</div>
       </div>
@@ -4000,7 +4093,7 @@ function renderPositions(container) {
       ? `background:${color}22; border-color:${color}; color:#fff; font-weight:700;`
       : `background:rgba(255,255,255,0.01); border-color:rgba(255,255,255,0.06); color:var(--text-muted);`;
 
-    return `<button class="driver-pos-filter-pill" data-driver="${dn}" style="cursor:pointer; display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border:1px solid; border-radius:100px; font-family:inherit; font-size:0.72rem; transition:all var(--transition-fast); ${activeStyle}">
+    return `<button class="driver-pos-filter-pill" data-driver="${dn}" style="cursor:pointer; display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border:1px solid; border-radius:100px; font-family:inherit; font-size:0.74rem; transition:all var(--transition-fast); ${activeStyle}">
       <span style="width:8px; height:8px; background:${color}; border-radius:50%; display:inline-block;"></span>
       ${acronym}${isFavD ? ' ★' : ''}
     </button>`;
@@ -4146,11 +4239,57 @@ function renderPositions(container) {
   initInteractiveChart(canvas, tooltip, 'positions');
 }
 
+/** Older races have pit stops but no tyre data, so show when and how long, nothing more. */
+function renderHistoricalPits(container) {
+  const { fullPits: pits, order, driverMap, laps } = raceDataCache;
+  if (!pits.length) {
+    container.innerHTML = '<div class="no-data"><div class="no-data-text">No pit stops recorded for this race</div></div>';
+    return;
+  }
+  const name = (dn) => driverMap.get(dn)?.name_acronym || `#${dn}`;
+  const lapsDone = new Map();
+  for (const l of laps || []) lapsDone.set(l.driver_number, Math.max(lapsDone.get(l.driver_number) || 0, l.lap_number || 0));
+  const raceLaps = Math.max(...lapsDone.values(), ...pits.map(p => p.lap_number), 1);
+  const LONG = 60; // a red flag or a long repair, not a normal stop
+  const normal = pits.filter(p => p.lane_duration > 0 && p.lane_duration < LONG).sort((a, b) => a.lane_duration - b.lane_duration);
+  const seconds = (p) => !(p.lane_duration > 0) ? '—' : p.lane_duration < LONG ? `${p.lane_duration.toFixed(1)}s` : `${Math.floor(p.lane_duration / 60)}m ${String(Math.floor(p.lane_duration % 60)).padStart(2, '0')}s`;
+  const byDriver = new Map();
+  for (const p of pits) {
+    if (!byDriver.has(p.driver_number)) byDriver.set(p.driver_number, []);
+    byDriver.get(p.driver_number).push(p);
+  }
+  const busiest = [...byDriver].sort((a, b) => b[1].length - a[1].length)[0];
+  const avg = normal.length ? normal.reduce((s, p) => s + p.lane_duration, 0) / normal.length : null;
+
+  container.innerHTML = `
+    <div class="rd-telemetry-kpi-grid" style="margin-bottom:16px;">
+      <div class="rd-kpi-tile"><div class="rd-kpi-label">Quickest pit visit</div><div class="rd-kpi-val">${normal[0] ? seconds(normal[0]) : '—'}</div><div class="rd-kpi-sub">${normal[0] ? `${name(normal[0].driver_number)}, lap ${normal[0].lap_number}` : ''}</div></div>
+      <div class="rd-kpi-tile"><div class="rd-kpi-label">Average</div><div class="rd-kpi-val">${avg ? `${avg.toFixed(1)}s` : '—'}</div><div class="rd-kpi-sub">In the pit lane</div></div>
+      <div class="rd-kpi-tile"><div class="rd-kpi-label">Total stops</div><div class="rd-kpi-val">${pits.length}</div><div class="rd-kpi-sub">By ${byDriver.size} drivers</div></div>
+      <div class="rd-kpi-tile"><div class="rd-kpi-label">Most stops</div><div class="rd-kpi-val">${busiest[1].length}</div><div class="rd-kpi-sub">${name(busiest[0])}</div></div>
+    </div>
+    <div class="op-list">
+      ${(order || []).map(o => {
+        const stops = (byDriver.get(o.driver_number) || []).sort((a, b) => a.lap_number - b.lap_number);
+        const total = Math.min(raceLaps, lapsDone.get(o.driver_number) || raceLaps);
+        if (!stops.length && total < 2) return '';
+        return `<div class="op-row" style="--team:${getTeamColor(driverMap.get(o.driver_number)?.team_colour)}">
+          <b>${name(o.driver_number)}</b>
+          <div class="op-main">
+            <div class="op-track" aria-hidden="true"><span style="width:${(total / raceLaps) * 100}%"></span>${stops.map(p => `<i style="left:${(p.lap_number / raceLaps) * 100}%"></i>`).join('')}</div>
+            <div class="op-stops">${stops.length ? stops.map(p => `<span>Lap ${p.lap_number} <b>${seconds(p)}</b></span>`).join('') : '<span>No stops</span>'}</div>
+          </div>
+        </div>`;
+      }).join('')}
+    </div>
+    <p class="tl-note">Times cover the whole trip through the pit lane, not just the tyre change. Long ones are usually red flags or repairs. Tyre types aren't recorded for seasons before 2023.</p>`;
+}
+
 function renderStrategy(container) {
   const { stints, pits, order, driverMap, laps } = raceDataCache;
 
   if (!stints || stints.length === 0) {
-    container.innerHTML = '<div class="no-data"><div class="no-data-icon"><i class="fa-solid fa-circle-notch fa-3x" style="color: var(--border-subtle); margin-bottom: var(--space-xs);"></i></div><div class="no-data-text">No tyre stint &amp; pit strategy telemetry available for this session</div></div>';
+    container.innerHTML = '<div class="no-data"><div class="no-data-icon"><i class="fa-solid fa-circle-notch fa-3x" style="color: var(--border-subtle); margin-bottom: var(--space-xs);"></i></div><div class="no-data-text">No tyre data for this session</div></div>';
     return;
   }
 
@@ -4190,7 +4329,7 @@ function renderStrategy(container) {
       pitsByDriver.get(p.driver_number).push(p);
 
       const stopSec = p.stop_duration ? parseFloat(p.stop_duration) : NaN;
-      const laneSec = p.pit_duration ? parseFloat(p.pit_duration) : (p.lane_duration ? parseFloat(p.lane_duration) : NaN);
+      const laneSec = parseFloat(p.lane_duration ?? p.pit_duration);
       const primaryDur = (!isNaN(stopSec) && stopSec > 1.2 && stopSec < 60)
         ? stopSec
         : ((!isNaN(laneSec) && laneSec > 8 && laneSec < 120) ? laneSec : null);
@@ -4390,8 +4529,8 @@ function renderStrategy(container) {
     <div class="chart-container">
       <div class="strategy-header-bar">
         <div>
-          <div class="chart-title" style="margin-bottom:2px;">Visual Tyre Stint &amp; Pit Strategy Timeline</div>
-          <div style="font-size:0.72rem;color:var(--text-muted);">Hover any stint for pace, tyre age &amp; degradation telemetry • Click any row for full driver breakdown</div>
+          <div class="chart-title" style="margin-bottom:2px;">Tyres and pit stops</div>
+          <div style="font-size:0.74rem;color:var(--text-muted);">Open a row to see that driver’s race.</div>
         </div>
         <div class="strategy-legend-pills">
           <span class="strat-legend-item"><span class="strat-dot soft">S</span> Soft</span>
@@ -4448,7 +4587,7 @@ function renderStrategy(container) {
       const compChar = stint.comp[0] || '?';
       const usedClass = stint.isUsed ? 'used-tyre' : '';
       const pitDurStr = stint.pitAtEnd
-        ? (stint.pitAtEnd.stop_duration ? `${parseFloat(stint.pitAtEnd.stop_duration).toFixed(2)}s stop` : (stint.pitAtEnd.pit_duration ? `${parseFloat(stint.pitAtEnd.pit_duration).toFixed(2)}s pit lane` : `Lap ${stint.pitAtEnd.lap_number}`))
+        ? (stint.pitAtEnd.stop_duration ? `${parseFloat(stint.pitAtEnd.stop_duration).toFixed(2)}s stop` : ((stint.pitAtEnd.lane_duration ?? stint.pitAtEnd.pit_duration) ? `${parseFloat(stint.pitAtEnd.lane_duration ?? stint.pitAtEnd.pit_duration).toFixed(2)}s pit lane` : `Lap ${stint.pitAtEnd.lap_number}`))
         : '';
 
       const tooltipPayload = encodeURIComponent(JSON.stringify({
@@ -4510,13 +4649,13 @@ function renderStrategy(container) {
         <span class="pit-rank ${idx === 0 ? 'p1' : ''}">${idx + 1}</span>
         <span class="strat-team-bar" style="background:${col}"></span>
         <div class="pit-driver-meta">
-          <div style="font-weight:700;font-size:0.82rem;color:var(--text-primary);">${d.name_acronym || `#${p.driver_number}`}${isFavD ? ' <i class="fa-solid fa-star fav-inline-star"></i>' : ''} <span style="font-weight:500;color:var(--text-muted);font-size:0.72rem;">Lap ${p.lap_number}</span></div>
+          <div style="font-weight:700;font-size:0.82rem;color:var(--text-primary);">${d.name_acronym || `#${p.driver_number}`}${isFavD ? ' <i class="fa-solid fa-star fav-inline-star"></i>' : ''} <span style="font-weight:500;color:var(--text-muted);font-size:0.74rem;">Lap ${p.lap_number}</span></div>
           <div class="pit-speed-bar-wrap"><div class="pit-speed-bar" style="width:${barPct}%;background:${idx === 0 ? '#fbbf24' : col};"></div></div>
         </div>
         ${transitionHtml}
         <div style="text-align:right;">
           <div class="mono" style="font-size:0.84rem;font-weight:800;color:${idx === 0 ? '#fbbf24' : 'var(--text-primary)'};">${p.primaryDur.toFixed(2)}s</div>
-          <div class="mono" style="font-size:0.65rem;color:${idx === 0 ? '#39b54a' : 'var(--text-muted)'};font-weight:700;">${delta}</div>
+          <div class="mono" style="font-size:0.74rem;color:${idx === 0 ? '#39b54a' : 'var(--text-muted)'};font-weight:700;">${delta}</div>
         </div>
       </div>
     `;
@@ -4537,7 +4676,7 @@ function renderStrategy(container) {
             <span class="strat-dot lg ${cs.compoundClass}">${cs.comp[0]}</span>
             <div>
               <div style="font-weight:800;font-size:0.86rem;color:var(--text-primary);">${cs.comp}</div>
-              <div style="font-size:0.68rem;color:var(--text-muted);">${cs.stintCount} Stint${cs.stintCount !== 1 ? 's' : ''} • ${cs.totalLaps} Laps</div>
+              <div style="font-size:0.74rem;color:var(--text-muted);">${cs.stintCount} Stint${cs.stintCount !== 1 ? 's' : ''} • ${cs.totalLaps} Laps</div>
             </div>
           </div>
           <span class="compound-share-badge">${sharePct}%</span>
@@ -4558,7 +4697,7 @@ function renderStrategy(container) {
         <div class="pit-leaderboard-list">${pitRowsHtml}</div>
       </div>
       <div class="chart-container" style="margin-bottom:0;">
-        <div class="chart-title"><i class="fa-solid fa-circle-notch" style="color:var(--f1-red);margin-right:6px;"></i> Compound Performance Telemetry</div>
+        <div class="chart-title"><i class="fa-solid fa-circle-notch" style="color:var(--f1-red);margin-right:6px;"></i> Pace by tyre</div>
         <div class="compound-cards-stack">${compoundCardsHtml}</div>
       </div>
     </div>
@@ -4579,9 +4718,9 @@ function renderStrategy(container) {
               <span style="width:8px;height:8px;border-radius:50%;background:${info.color};display:inline-block;"></span>
               ${info.driver}
             </strong>
-            <span style="font-size:0.7rem;color:var(--text-muted);font-weight:700;">${info.pos}</span>
+            <span style="font-size:0.74rem;color:var(--text-muted);font-weight:700;">${info.pos}</span>
           </div>
-          <div style="display:flex;flex-direction:column;gap:3px;font-size:0.73rem;">
+          <div style="display:flex;flex-direction:column;gap:3px;font-size:0.74rem;">
             <div><span style="color:var(--text-muted);">Stint #${info.stintNum}:</span> <strong style="color:#fff;">${info.comp}</strong> <span style="color:var(--text-secondary);">(${tyreState})</span></div>
             <div><span style="color:var(--text-muted);">Range:</span> <strong class="mono" style="color:#fff;">Lap ${info.lapStart} → ${info.lapEnd} (${info.len} Laps)</strong></div>
             ${info.avgPace ? `<div><span style="color:var(--text-muted);">Avg Clean Pace:</span> <strong class="mono" style="color:#39b54a;">${info.avgPace}</strong></div>` : ''}
@@ -4694,8 +4833,8 @@ function renderOvertakes(container) {
       <button type="button" class="ot-balance-chip ${String(drvFilter) === String(item.dn) ? 'active' : ''}" data-ot-driver-chip="${item.dn}">
         <span style="width:7px;height:7px;border-radius:50%;background:${col};"></span>
         <strong>${item.d.name_acronym || `#${item.dn}`}</strong>
-        <span class="mono" style="font-size:0.7rem;color:var(--text-secondary);">${item.made}▲ ${item.lost}▼</span>
-        <span class="mono" style="font-size:0.7rem;font-weight:800;color:${netCol};">(${netStr})</span>
+        <span class="mono" style="font-size:0.74rem;color:var(--text-secondary);">${item.made}▲ ${item.lost}▼</span>
+        <span class="mono" style="font-size:0.74rem;font-weight:800;color:${netCol};">(${netStr})</span>
       </button>
     `;
   }).join('');
@@ -4769,17 +4908,17 @@ function renderOvertakes(container) {
       html += `
         <div class="overtake-item ${isFavO || isFavT ? 'fav-pinned-strat' : ''}" style="border-left: 4px solid ${oColor}; background: var(--bg-card); padding: 12px 16px; border-radius: var(--radius-md); display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid var(--border-subtle); border-left-color: ${oColor};">
           <div style="display: flex; flex-direction: column; gap: 4px;">
-            <div style="font-size: 0.72rem; color: var(--f1-red); font-family: 'JetBrains Mono', monospace; font-weight: 600; display:flex; align-items:center; gap:8px;">
+            <div style="font-size: 0.74rem; color: var(--f1-red); font-family: 'Archivo', sans-serif; font-weight: 600; display:flex; align-items:center; gap:8px;">
               <span>${ot.lap_number ? `LAP ${ot.lap_number}` : 'RACE PASS'}</span>
-              ${ot.date ? `<span style="color:var(--text-muted);font-weight:500;font-size:0.66rem;">${new Date(ot.date).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>` : ''}
+              ${ot.date ? `<span style="color:var(--text-muted);font-weight:500;font-size:0.74rem;">${new Date(ot.date).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>` : ''}
             </div>
             <div style="font-size: 0.85rem; color: var(--text-primary); line-height: 1.4;">
               <strong>${oName}${isFavO ? ' ★' : ''}</strong> overtook <strong>${tName}${isFavT ? ' ★' : ''}</strong>
             </div>
           </div>
           <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
-            ${badgeText ? `<span style="font-size: 0.65rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; padding: 3px 8px; border-radius: 100px; border: 1px solid; ${badgeStyle}">${badgeText}</span>` : ''}
-            <div class="overtake-position" style="font-family: 'Outfit', sans-serif; font-weight: 800; font-size: 0.9rem; background: var(--bg-tertiary); border: 1px solid var(--border-subtle); width: 38px; height: 38px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: var(--text-primary);" title="Position gained to P${ot.position}">P${ot.position}</div>
+            ${badgeText ? `<span style="font-size: 0.74rem; font-weight: 700; padding: 3px 8px; border-radius: 100px; border: 1px solid; ${badgeStyle}">${badgeText}</span>` : ''}
+            <div class="overtake-position" style="font-family: 'Archivo', sans-serif; font-weight: 800; font-size: 0.9rem; background: var(--bg-tertiary); border: 1px solid var(--border-subtle); width: 38px; height: 38px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: var(--text-primary);" title="Position gained to P${ot.position}">P${ot.position}</div>
           </div>
         </div>
       `;
@@ -4814,12 +4953,13 @@ function renderOvertakes(container) {
 
 async function loadAndRenderWeather(sessionKey, container) {
   if (!container) return;
+  const loadId = ++weatherLoadId;
   container.innerHTML = '';
   container.style.display = 'none';
 
   try {
     const weatherData = await getWeather({ session_key: sessionKey });
-    if (!weatherData || weatherData.length === 0) return;
+    if (loadId !== weatherLoadId || !weatherData || weatherData.length === 0) return;
 
     // Filter out null/invalid entries
     const validAir = weatherData.map(w => w.air_temperature).filter(v => v !== null && v !== undefined);
@@ -4830,8 +4970,8 @@ async function loadAndRenderWeather(sessionKey, container) {
 
     if (validAir.length === 0 && validTrack.length === 0) return;
 
-    const avgAir = (validAir.reduce((a, b) => a + b, 0) / validAir.length).toFixed(1);
-    const avgTrack = (validTrack.reduce((a, b) => a + b, 0) / validTrack.length).toFixed(1);
+    const avgAir = validAir.length > 0 ? (validAir.reduce((a, b) => a + b, 0) / validAir.length).toFixed(1) : '–';
+    const avgTrack = validTrack.length > 0 ? (validTrack.reduce((a, b) => a + b, 0) / validTrack.length).toFixed(1) : '–';
     const avgHum = validHum.length > 0 ? (validHum.reduce((a, b) => a + b, 0) / validHum.length).toFixed(0) : null;
     const avgWind = validWind.length > 0 ? (validWind.reduce((a, b) => a + b, 0) / validWind.length).toFixed(1) : null;
 
@@ -4851,6 +4991,7 @@ async function loadAndRenderWeather(sessionKey, container) {
 // ── Incidents & Race Control Renderer ──
 
 async function loadAndRenderIncidents(container) {
+  const view = snapshotView();
   if (raceDataCache.incidents) {
     renderIncidents(container);
     return;
@@ -4858,6 +4999,7 @@ async function loadAndRenderIncidents(container) {
   container.innerHTML = Array(4).fill('<div class="skeleton skeleton-row"></div>').join('');
   try {
     const incidents = await getRaceControl({ session_key: raceDataCache.sessionKey });
+    if (!isStillOpen(view)) return;
     raceDataCache.incidents = incidents;
     renderIncidents(container);
   } catch (e) {
@@ -5146,12 +5288,12 @@ export async function showRaceDriverDetail(driverNumber) {
       </div>
       <button class="driver-modal-close pm-inline-close" id="dm-close" aria-label="Close">✕</button>
     </div>
-    <div style="padding: 36px 24px; text-align: center; font-family:'Outfit',sans-serif;">
+    <div style="padding: 36px 24px; text-align: center; font-family:'Archivo',sans-serif;">
       <div style="position: relative; width: 76px; height: 76px; border-radius: 50%; background: rgba(255,255,255,0.03); border: 2px solid ${teamColor}; margin: 0 auto 14px auto; overflow: hidden;">
-        <img src="${d.headshot_url || ''}" alt="${d.name_acronym}" style="width: 100%; height: auto; object-fit: cover;" onerror="this.style.display='none'">
+        <img src="${d.headshot_url || ''}" alt="${d.name_acronym}" style="width: 100%; height: auto; object-fit: cover;" data-img-error="hide">
       </div>
-      <div style="font-family:'Outfit',sans-serif; font-weight:800; font-size:1.15rem; color:var(--text-primary); margin-bottom:2px;">${d.full_name}</div>
-      <div style="font-size:0.74rem; color:${teamColor}; text-transform:uppercase; letter-spacing:0.06em; font-weight:700; margin-bottom:22px;">${d.team_name}</div>
+      <div style="font-family:'Archivo',sans-serif; font-weight:800; font-size:1.15rem; color:var(--text-primary); margin-bottom:2px;">${d.full_name}</div>
+      <div style="font-size:0.74rem; color:${teamColor}; font-weight:700; margin-bottom:22px;">${d.team_name}</div>
       <div style="display:flex; flex-direction:column; gap:10px; max-width:320px; margin: 0 auto;">
         <div class="skeleton skeleton-row" style="height:12px; width:100%;"></div>
         <div class="skeleton skeleton-row" style="height:12px; width:84%;"></div>
@@ -5192,7 +5334,8 @@ export async function showRaceDriverDetail(driverNumber) {
       ]);
       stints = results[0] || [];
       pits = results[1] || [];
-      laps = results[2] || [];
+      // Older seasons return every driver's laps, whoever was asked for
+      laps = (raceDataCache?.fullLaps || results[2] || []).filter(l => l.driver_number === driverNumber);
       positions = results[3] || [];
       if (results[4] && raceDataCache && raceDataCache.sessionKey === activeSessionKey) {
         raceDataCache.laps = results[4];
@@ -5494,7 +5637,7 @@ export async function showRaceDriverDetail(driverNumber) {
                     ${getMiniTyreBadge(st.comp, 26)}
                     <div>
                       <div style="font-size:0.86rem;font-weight:800;color:var(--text-primary);">Stint #${st.stintNumber} · ${st.comp} <span class="dm-stint-pill" style="margin-left:4px;">${stateTxt}</span></div>
-                      <div style="font-size:0.72rem;color:var(--text-muted);margin-top:1px;">Lap ${st.lapStart} → Lap ${st.lapEnd} (${st.lapsCount} Lap${st.lapsCount !== 1 ? 's' : ''})</div>
+                      <div style="font-size:0.74rem;color:var(--text-muted);margin-top:1px;">Lap ${st.lapStart} → Lap ${st.lapEnd} (${st.lapsCount} Lap${st.lapsCount !== 1 ? 's' : ''})</div>
                     </div>
                   </div>
                   <div class="pm-stint-metrics">
@@ -5511,17 +5654,17 @@ export async function showRaceDriverDetail(driverNumber) {
     // Pit Stops Section
     let pitsSectionHtml = '';
     if (isRace) {
-      const totalPitLaneTime = driverPits.reduce((sum, p) => sum + (parseFloat(p.pit_duration) || 0), 0);
+      const totalPitLaneTime = driverPits.reduce((sum, p) => sum + (parseFloat(p.lane_duration ?? p.pit_duration) || 0), 0);
       const pitCards = driverPits.length === 0
         ? `<div class="pm-empty-note">Zero pit stops recorded during this ${sessionType}.</div>`
         : `<div style="display:flex;flex-direction:column;gap:8px;">
             ${driverPits.map((p, idx) => {
               const stopDur = p.stop_duration ? `${parseFloat(p.stop_duration).toFixed(2)}s stop` : null;
-              const laneDur = p.pit_duration ? `${parseFloat(p.pit_duration).toFixed(2)}s lane` : null;
+              const laneDur = (p.lane_duration ?? p.pit_duration) ? `${parseFloat(p.lane_duration ?? p.pit_duration).toFixed(2)}s lane` : null;
               const beforeSt = enrichedStints.find(s => Math.abs(s.lapEnd - p.lap_number) <= 2);
               const afterSt = enrichedStints.find(s => Math.abs(s.lapStart - p.lap_number) <= 2 && s !== beforeSt);
               const transHtml = (beforeSt && afterSt)
-                ? `<span style="display:inline-flex;align-items:center;gap:5px;">${getMiniTyreBadge(beforeSt.comp, 16)} <i class="fa-solid fa-arrow-right" style="font-size:0.6rem;color:var(--text-muted);"></i> ${getMiniTyreBadge(afterSt.comp, 16)}</span>`
+                ? `<span style="display:inline-flex;align-items:center;gap:5px;">${getMiniTyreBadge(beforeSt.comp, 16)} <i class="fa-solid fa-arrow-right" style="font-size:0.74rem;color:var(--text-muted);"></i> ${getMiniTyreBadge(afterSt.comp, 16)}</span>`
                 : '';
               return `
                 <div class="pm-pit-card">
@@ -5642,7 +5785,7 @@ export async function showRaceDriverDetail(driverNumber) {
       let deltaStr = '';
       if (l.lap_duration && bestLap < Infinity && !isPB) {
         const dlt = l.lap_duration - bestLap;
-        if (dlt >= 0 && dlt < 30) deltaStr = ` <span style="font-size:0.64rem;color:var(--text-muted);">+${dlt.toFixed(2)}s</span>`;
+        if (dlt >= 0 && dlt < 30) deltaStr = ` <span style="font-size:0.74rem;color:var(--text-muted);">+${dlt.toFixed(2)}s</span>`;
       }
 
       const timeStr = l.lap_duration
@@ -5709,7 +5852,7 @@ export async function showRaceDriverDetail(driverNumber) {
                     <span style="width:7px;height:7px;border-radius:50%;background:${rivalCol};"></span>
                     ${rival.full_name || rival.name_acronym}
                   </span>
-                  <span class="mono" style="margin-left:auto;font-size:0.72rem;color:var(--text-secondary);font-weight:700;">${posLbl}</span>
+                  <span class="mono" style="margin-left:auto;font-size:0.74rem;color:var(--text-secondary);font-weight:700;">${posLbl}</span>
                 </div>
               `;
             }).join('')}
@@ -5900,13 +6043,13 @@ export async function showRaceDriverDetail(driverNumber) {
         ${flagBgUrl ? `<img class="dm-header-flag-bg" src="${flagBgUrl}" alt="" aria-hidden="true">` : ''}
         <div class="pm-avatar-wrap">
           <img class="dm-headshot" src="${d.headshot_url || ''}" alt="${d.name_acronym}" style="border-color:${teamColor}"
-               onerror="this.src='data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 80 80%22><rect fill=%22%231a1a25%22 width=%2280%22 height=%2280%22/><text y=%2250%%22 x=%2250%%22 font-family=%22sans-serif%22 font-size=%2224%22 fill=%22%23777%22 dominant-baseline=%22middle%22 text-anchor=%22middle%22>${d.name_acronym}</text></svg>'">
+               data-img-error="blank">
           <span class="pm-avatar-rank ${rankBadgeCls}" style="${finishPos > 3 || isDNS || isDSQ ? `border-color:${(isDNF || isDSQ) ? 'var(--f1-red)' : teamColor};color:${(isDNF || isDSQ) ? '#f87171' : teamColor};` : ''}">${rankBadgeTxt}</span>
         </div>
         <div class="dm-header-info">
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
             <span class="pm-num-pill" style="color:${teamColor};border-color:${teamColor}44;">#${driverNumber}</span>
-            <span style="font-size:0.75rem;text-transform:uppercase;letter-spacing:0.05em;font-weight:700;color:${teamColor};">${d.team_name}</span>
+            <span style="font-size:0.75rem;font-weight:700;color:${teamColor};">${d.team_name}</span>
             ${hasSessionFastestLap ? '<span class="pm-fl-pill"><i class="fa-solid fa-bolt"></i> Fastest Lap</span>' : ''}
             ${d.name_acronym && !d.name_acronym.startsWith('#') ? `
               <button type="button" class="modal-fav-pin-btn ${isFavoriteDriver(d.name_acronym) ? 'active' : ''}" id="rd-modal-fav-btn">
@@ -5938,7 +6081,7 @@ export async function showRaceDriverDetail(driverNumber) {
           ${qualiSegmentsSectionHtml}
           ${paceAnalyticsBoxHtml}
 
-          <div class="dm-section-title" style="margin-top:0;">Sector Best Telemetry</div>
+          <div class="dm-section-title" style="margin-top:0;">Best sectors</div>
           <div class="pm-sectors-grid">
             ${buildSectorCard('Sector 1', bestS1, bestS1Num, sessBestS1)}
             ${buildSectorCard('Sector 2', bestS2, bestS2Num, sessBestS2)}
@@ -5951,7 +6094,7 @@ export async function showRaceDriverDetail(driverNumber) {
         <!-- TAB 2: Strategy & Pit Stops -->
         <div id="rd-tab-strategy" class="dm-tab-content">
           ${stintStripHtml}
-          <div class="dm-section-title" style="margin-top:0;">Chronological Stint Breakdown</div>
+          <div class="dm-section-title" style="margin-top:0;">Stint by stint</div>
           ${stintsCardsHtml}
           ${pitsSectionHtml}
         </div>
@@ -5964,7 +6107,7 @@ export async function showRaceDriverDetail(driverNumber) {
               <button type="button" class="pm-filter-pill" data-filter="clean">Clean (${cleanLapObjs.length})</button>
               <button type="button" class="pm-filter-pill" data-filter="pit">In / Out</button>
             </div>
-            <span style="font-size:0.68rem;color:var(--text-muted);">🟣 Session Best · 🟢 Personal Best</span>
+            <span style="font-size:0.74rem;color:var(--text-muted);">🟣 Session Best · 🟢 Personal Best</span>
           </div>
           <div class="pm-table-wrap custom-scrollbar" style="max-height:380px;">
             <table class="pm-data-table">
@@ -6078,9 +6221,9 @@ export async function showRaceDriverDetail(driverNumber) {
     console.error('Failed to load driver race stats deep dive:', error);
     modal.innerHTML = `
       <button class="driver-modal-close" id="dm-close" aria-label="Close">✕</button>
-      <div style="padding: 32px 24px; text-align: center; color: var(--f1-red); font-family:'Outfit',sans-serif;">
+      <div style="padding: 32px 24px; text-align: center; color: var(--f1-red); font-family:'Archivo',sans-serif;">
         <div style="font-size: 2.5rem; margin-bottom: 8px;">⚠️</div>
-        <h3 style="font-size:1.15rem; font-weight:700; margin-bottom:4px;">Deep-Dive Loading Error</h3>
+        <h3 style="font-size:1.15rem; font-weight:700; margin-bottom:4px;">Couldn't load this driver</h3>
         <p style="font-size: 0.8rem; color: var(--text-muted);">Failed to compile detailed telemetry. Please check your network connection.</p>
       </div>
     `;
@@ -6094,6 +6237,7 @@ export async function showRaceDriverDetail(driverNumber) {
  */
 async function switchRaceDetailSession(sessionType) {
   if (!raceDataCache || raceDataCache.currentSessionType === sessionType) return;
+  const cache = raceDataCache;
   
   const session = raceDataCache.sessions[sessionType];
   if (!session) return;
@@ -6121,6 +6265,9 @@ async function switchRaceDetailSession(sessionType) {
   raceDataCache.startingGrid = null;
   raceDataCache.qualiGapsOrder = null;
   raceDataCache.driverTelemetry = {};
+  raceDataCache.telemetry = null;
+  raceDataCache.fullLaps = null;
+  raceDataCache.fullPits = null;
   raceDataCache.selectedLapDrivers = null;
   raceDataCache.selectedPositionDrivers = null;
   raceDataCache.lapTimesZoom = null;
@@ -6143,6 +6290,7 @@ async function switchRaceDetailSession(sessionType) {
   // Fetch fresh drivers for this session
   try {
     const sessionDrivers = await getSessionDrivers(session.session_key);
+    if (raceDataCache !== cache || cache.sessionKey !== session.session_key) return;
     if (sessionDrivers && sessionDrivers.length > 0) {
       raceDataCache.drivers = sessionDrivers;
       raceDataCache.driverMap = buildDriverMap(sessionDrivers);
@@ -6165,7 +6313,7 @@ async function switchRaceDetailSession(sessionType) {
     ]);
     
     if (raceDataCache && raceDataCache.sessionKey === session.session_key) {
-      raceDataCache.laps = laps;
+      raceDataCache.laps = raceDataCache.fullLaps || laps;
       raceDataCache.pits = pits;
       raceDataCache.overtakes = enrichOvertakesWithLaps(overtakes, laps);
       raceDataCache.intervals = intervals;
@@ -6294,10 +6442,10 @@ export async function showFutureRaceSchedule(gp) {
       
       <div style="flex: 1; min-width: 200px; z-index: 1; position: relative;">
         <div style="display:flex; align-items:center; gap:8px;">
-          <span style="font-family:'Outfit',sans-serif; font-size:0.75rem; font-weight:800; color:${statusColor}; background:${statusBg}; padding:2px 8px; border-radius:4px; text-transform:uppercase; letter-spacing:0.05em;">${statusText}</span>
-          <span style="font-size:0.75rem; text-transform:uppercase; letter-spacing:0.05em; font-weight:600; color:var(--text-secondary);">${gp.circuit_short_name}, ${gp.country_name}</span>
+          <span style="font-family:'Archivo',sans-serif; font-size:0.75rem; font-weight:800; color:${statusColor}; background:${statusBg}; padding:2px 8px; border-radius:4px; ">${statusText}</span>
+          <span style="font-size:0.75rem; font-weight:600; color:var(--text-secondary);">${gp.circuit_short_name}, ${gp.country_name}</span>
         </div>
-        <h2 style="font-family:'Outfit',sans-serif; font-size:1.5rem; font-weight:800; margin: 6px 0 2px 0; color:var(--text-primary);">
+        <h2 style="font-family:'Archivo',sans-serif; font-size:1.5rem; font-weight:800; margin: 6px 0 2px 0; color:var(--text-primary);">
           ${gp.meeting_name}
         </h2>
         <div style="font-size:0.85rem; color:var(--text-muted); display:flex; align-items:center; gap:6px; font-weight:500;">
@@ -6309,7 +6457,7 @@ export async function showFutureRaceSchedule(gp) {
     
     <!-- Countdown Banner -->
     <div id="schedule-countdown-banner" style="padding: 12px 24px; background: rgba(0,0,0,0.12); border-bottom: 1px solid var(--border-subtle); font-size: 0.85rem; color: var(--text-secondary); display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
-      <span id="countdown-text" style="font-family:'Outfit',sans-serif; font-weight:600;">Loading weekend sessions...</span>
+      <span id="countdown-text" style="font-family:'Archivo',sans-serif; font-weight:600;">Loading weekend sessions...</span>
     </div>
     
     <!-- Sessions Schedule Body -->
@@ -6326,8 +6474,12 @@ export async function showFutureRaceSchedule(gp) {
   overlay.classList.add('open');
   document.body.style.overflow = 'hidden';
 
+  const sessionsListEl = document.getElementById('schedule-sessions-list');
+  const countdownTextEl = document.getElementById('countdown-text');
+
   try {
     let sessions = await getMeetingSessions(gp.meeting_key);
+    if (!sessionsListEl.isConnected) return; // a different pop-up replaced this one
     let isFallback = false;
 
     // Filter out cancelled and sort chronologically
@@ -6337,11 +6489,9 @@ export async function showFutureRaceSchedule(gp) {
       sessions = generateFallbackSessions(gp);
       isFallback = true;
     } else {
-      sessions.sort((a, b) => new Date(a.date_start) - new Date(b.date_start));
+      sessions.sort((a, b) => new Date(a.date_start || a.date_end) - new Date(b.date_start || b.date_end));
     }
 
-    const sessionsListEl = document.getElementById('schedule-sessions-list');
-    const countdownTextEl = document.getElementById('countdown-text');
     const trackOffsetMs = parseGmtOffset(gp.gmt_offset || '00:00:00');
 
     // Build timezone offset label (e.g. GMT+2)
@@ -6368,7 +6518,9 @@ export async function showFutureRaceSchedule(gp) {
 
     sessions.forEach(s => {
       const now = new Date();
-      const start = new Date(s.date_start);
+      // Pre-2023 seasons only record the day of each session, not its start time
+      const dayOnly = !s.date_start;
+      const start = new Date(s.date_start || s.date_end);
       const end = new Date(s.date_end);
 
       let statusBadge = '';
@@ -6376,13 +6528,13 @@ export async function showFutureRaceSchedule(gp) {
       let opacityStyle = '';
 
       if (now > end) {
-        statusBadge = `<span style="font-size:0.65rem; font-weight:700; color:var(--text-muted); text-transform:uppercase; background:rgba(255,255,255,0.03); padding:2px 8px; border-radius:100px; border:1px solid var(--border-subtle);"><i class="fa-solid fa-check" style="margin-right:3px;"></i> Concluded</span>`;
+        statusBadge = `<span style="font-size:0.74rem; font-weight:700; color:var(--text-muted); background:rgba(255,255,255,0.03); padding:2px 8px; border-radius:100px; border:1px solid var(--border-subtle);"><i class="fa-solid fa-check" style="margin-right:3px;"></i> Concluded</span>`;
         opacityStyle = 'opacity: 0.55;';
       } else if (now >= start && now <= end) {
-        statusBadge = `<span style="font-size:0.65rem; font-weight:800; color:white; text-transform:uppercase; background:var(--f1-red); padding:2px 8px; border-radius:100px; animation:pulse 2s infinite; display:inline-flex; align-items:center; gap:4px;"><span style="width:5px; height:5px; background:white; border-radius:50%; display:inline-block;"></span> LIVE</span>`;
+        statusBadge = `<span style="font-size:0.74rem; font-weight:800; color:white; background:var(--f1-red); padding:2px 8px; border-radius:100px; animation:pulse 2s infinite; display:inline-flex; align-items:center; gap:4px;"><span style="width:5px; height:5px; background:white; border-radius:50%; display:inline-block;"></span> LIVE</span>`;
         isLive = true;
       } else {
-        statusBadge = `<span style="font-size:0.65rem; font-weight:700; color:var(--text-secondary); text-transform:uppercase; background:rgba(255,255,255,0.05); padding:2px 8px; border-radius:100px; border:1px solid var(--border-subtle);">Upcoming</span>`;
+        statusBadge = `<span style="font-size:0.74rem; font-weight:700; color:var(--text-secondary); background:rgba(255,255,255,0.05); padding:2px 8px; border-radius:100px; border:1px solid var(--border-subtle);">Upcoming</span>`;
       }
 
       // Determine session icon
@@ -6397,7 +6549,7 @@ export async function showFutureRaceSchedule(gp) {
 
       // 1. User Local Time
       const dateOptions = { weekday: 'short', month: 'short', day: 'numeric' };
-      const timeOptions = { hour: '2-digit', minute: '2-digit', hour12: false };
+      const timeOptions = { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' };
       const localDate = start.toLocaleDateString(undefined, dateOptions);
       const localStart = start.toLocaleTimeString(undefined, timeOptions);
       const localEnd = end.toLocaleTimeString(undefined, timeOptions);
@@ -6407,13 +6559,13 @@ export async function showFutureRaceSchedule(gp) {
       const trackStart = new Date(start.getTime() + trackOffsetMs);
       const trackEnd = new Date(end.getTime() + trackOffsetMs);
       const trackDate = trackStart.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
-      const trackStartStr = trackStart.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'UTC' });
-      const trackEndStr = trackEnd.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'UTC' });
+      const trackStartStr = trackStart.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'UTC' });
+      const trackEndStr = trackEnd.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'UTC' });
 
       sessionsHtml += `
         <div style="background:var(--bg-card); border:1px solid ${isLive ? 'var(--border-accent)' : 'var(--border-subtle)'}; border-radius:var(--radius-md); padding:14px 18px; display:flex; flex-direction:column; gap:8px; ${opacityStyle}">
           <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;">
-            <div style="display:flex; align-items:center; gap:10px; font-family:'Outfit',sans-serif; font-weight:700; font-size:0.95rem; color:var(--text-primary);">
+            <div style="display:flex; align-items:center; gap:10px; font-family:'Archivo',sans-serif; font-weight:700; font-size:0.95rem; color:var(--text-primary);">
               <span style="width:28px; height:28px; background:rgba(255,255,255,0.02); border:1px solid var(--border-subtle); border-radius:50%; display:inline-flex; align-items:center; justify-content:center;">
                 ${icon}
               </span>
@@ -6422,20 +6574,21 @@ export async function showFutureRaceSchedule(gp) {
             ${statusBadge}
           </div>
           
+          ${dayOnly ? `<div style="font-size:0.8rem; font-weight:600; color:var(--text-secondary);">${start.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}</div>` : `
           <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap:8px; border-top: 1px solid rgba(255,255,255,0.03); padding-top:8px; margin-top:2px;">
             <div>
-              <div style="font-size:0.65rem; color:var(--text-muted); text-transform:uppercase; font-weight:600; letter-spacing:0.03em;">Your Local Time</div>
+              <div style="font-size:0.74rem; color:var(--text-muted); font-weight:600; ">Your Local Time</div>
               <div style="font-size:0.8rem; font-weight:700; color:var(--text-primary); margin-top:2px;">
-                ${localDate} • ${localStart} – ${localEnd} <span style="font-size:0.65rem; color:var(--text-secondary); font-weight:600; padding:1px 5px; background:rgba(255,255,255,0.05); border-radius:3px; margin-left:3px;">${tz}</span>
+                ${localDate} • ${localStart} – ${localEnd} <span style="font-size:0.74rem; color:var(--text-secondary); font-weight:600; padding:1px 5px; background:rgba(255,255,255,0.05); border-radius:3px; margin-left:3px;">${tz}</span>
               </div>
             </div>
             <div>
-              <div style="font-size:0.65rem; color:var(--text-muted); text-transform:uppercase; font-weight:600; letter-spacing:0.03em;">Track Local Time</div>
+              <div style="font-size:0.74rem; color:var(--text-muted); font-weight:600; ">Track Local Time</div>
               <div style="font-size:0.8rem; font-weight:600; color:var(--text-secondary); margin-top:2px;">
-                ${trackDate} • ${trackStartStr} – ${trackEndStr} <span style="font-size:0.65rem; color:var(--text-muted); font-weight:500; margin-left:3px;">(${gmtLabel})</span>
+                ${trackDate} • ${trackStartStr} – ${trackEndStr} <span style="font-size:0.74rem; color:var(--text-muted); font-weight:500; margin-left:3px;">(${gmtLabel})</span>
               </div>
             </div>
-          </div>
+          </div>`}
         </div>
       `;
     });
@@ -6489,13 +6642,13 @@ export async function showFutureRaceSchedule(gp) {
             <i class="fa-solid fa-stopwatch animate-pulse" style="color: var(--f1-red);"></i>
             <span>${nextSession.session_name} starts in:</span>
           </span>
-          <span style="font-family:'JetBrains Mono',monospace; font-weight:800; color:var(--text-primary); font-size:0.9rem;">${timeStr}</span>
+          <span style="font-family:'Archivo', sans-serif; font-weight:800; color:var(--text-primary); font-size:0.9rem;">${timeStr}</span>
         `;
       } else {
         countdownTextEl.innerHTML = `
           <span style="color:var(--text-muted); font-weight:600; display:flex; align-items:center; gap:6px;">
             <i class="fa-solid fa-flag-checkered"></i>
-            <span>This GP weekend has concluded. Results are compiling.</span>
+            <span>This GP weekend has concluded.</span>
           </span>
         `;
       }

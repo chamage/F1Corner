@@ -16,6 +16,8 @@ let activeYear = null;
 let selectedRound = null; // null = latest completed round; number = specific round 1..N
 let currentView = 'drivers'; // 'drivers' or 'constructors'
 let favStandingsListenerWired = false;
+let standingsLoadId = 0;
+let displayMode = 'table'; // 'table' or 'heatmap'
 
 function buildPinnedStandingsBarHTML(standings, isConstructors = false) {
   if (!standings) return '';
@@ -84,6 +86,22 @@ function buildHistoricalNoticeBannerHTML(standings) {
       </button>
     </div>
   `;
+}
+
+function buildDataNoticeHTML(standings) {
+  if (standings.isPreliminary) {
+    return `<div class="standings-notice" role="status"><i class="fa-solid fa-satellite-dish"></i><span><strong>Partial standings.</strong> ${standings.syncDone} of ${standings.syncTotal} sessions loaded, the rest are on their way.</span></div>`;
+  }
+  if (standings.usesOfficialTotals) {
+    return `<div class="standings-notice"><i class="fa-solid fa-scale-balanced"></i><span><strong>Official ${standings.year} points.</strong> They differ from the sum of all races (shown in brackets), usually because only a driver's best results counted.</span></div>`;
+  }
+  return '';
+}
+
+function pointsHTML(item) {
+  return item.grossPoints !== undefined
+    ? `${item.points} <span class="gross-points" title="Points from all races">(${item.grossPoints})</span>`
+    : `${item.points}`;
 }
 
 function getPositionChangeHTML(change) {
@@ -174,6 +192,7 @@ export function renderDriverStandings(standings, container) {
   const showRange = !standings.isFinished && !standings.isPreliminary && (standings.maxRemainingDriverPoints || 0) > 0;
 
   let html = buildHistoricalNoticeBannerHTML(standings);
+  html += buildDataNoticeHTML(standings);
   html += buildStandingsOutlookBannerHTML(standings, false);
   html += buildPinnedStandingsBarHTML(standings, false);
   html += `
@@ -209,7 +228,7 @@ export function renderDriverStandings(standings, container) {
     ].filter(Boolean).join(' ');
 
     html += `
-      <tr data-driver="${d.name_acronym}" class="${rowClasses}" style="cursor:pointer;">
+      <tr data-driver="${d.name_acronym}" class="${rowClasses}" tabindex="0" style="cursor:pointer;">
         <td>
           <div class="pos-cell-container">
             <span class="position-badge ${posClass}">${pos}</span>
@@ -219,7 +238,7 @@ export function renderDriverStandings(standings, container) {
         <td>
           <div class="driver-cell">
             <div class="team-color-bar" style="background:${teamColor}"></div>
-            <img class="driver-headshot" src="${d.headshot_url || ''}" alt="${d.name_acronym}" loading="lazy" onerror="this.style.display='none'">
+            <img class="driver-headshot" src="${d.headshot_url || ''}" alt="${d.name_acronym}" loading="lazy" data-img-error="hide">
             <div class="driver-info">
               <div class="driver-name" style="display:flex;align-items:center;gap:6px;">
                 ${getDriverFlagImg(d.name_acronym, 'width:15px;box-shadow:none;border-radius:1px;flex-shrink:0;')}
@@ -234,7 +253,7 @@ export function renderDriverStandings(standings, container) {
             </div>
           </div>
         </td>
-        <td class="points-cell">${d.points}</td>
+        <td class="points-cell">${pointsHTML(d)}</td>
         <td class="col-pts-bar">
           <div class="points-bar-wrap">
             <div class="points-bar" style="width:${barWidth}%;background:${teamColor}"></div>
@@ -325,6 +344,7 @@ export function renderConstructorStandings(standings, container) {
   const showRange = !standings.isFinished && !standings.isPreliminary && (standings.maxRemainingConstructorPoints || 0) > 0;
 
   let html = buildHistoricalNoticeBannerHTML(standings);
+  html += buildDataNoticeHTML(standings);
   html += buildStandingsOutlookBannerHTML(standings, true);
   html += buildPinnedStandingsBarHTML(standings, true);
   html += `
@@ -333,7 +353,7 @@ export function renderConstructorStandings(standings, container) {
       <thead>
         <tr>
           <th style="width:40px">Pos</th>
-          <th>Constructor</th>
+          <th>Team</th>
           <th style="width:80px">Points</th>
           <th class="col-pts-bar" style="width:180px"></th>
           ${showRange ? '<th class="col-pos-range" style="width:118px;text-align:center;" title="Mathematically achievable finishing positions">Possible</th>' : ''}
@@ -349,7 +369,7 @@ export function renderConstructorStandings(standings, container) {
     const posClass = pos <= 3 ? `p${pos}` : '';
     const teamColor = getTeamColor(t.team_colour);
     const barWidth = maxPoints > 0 ? (t.points / maxPoints) * 100 : 0;
-    const isChampion = i === 0 && (standings.isFinished || standings.constructorClinched);
+    const isChampion = i === 0 && standings.hasConstructorsTitle && (standings.isFinished || standings.constructorClinched);
     const isFavConstructor = isFavoriteTeam(t.team_name);
     const champClass = [isChampion ? 'champion-row' : '', isFavConstructor ? 'fav-pinned-row' : ''].filter(Boolean).join(' ');
 
@@ -360,7 +380,7 @@ export function renderConstructorStandings(standings, container) {
     }).join('');
 
     html += `
-      <tr data-team="${t.team_name}" class="${champClass}" style="cursor:pointer;">
+      <tr data-team="${t.team_name}" class="${champClass}" tabindex="0" style="cursor:pointer;">
         <td>
           <div class="pos-cell-container">
             <span class="position-badge ${posClass}">${pos}</span>
@@ -381,7 +401,7 @@ export function renderConstructorStandings(standings, container) {
             </div>
           </div>
         </td>
-        <td class="points-cell">${t.points}</td>
+        <td class="points-cell">${pointsHTML(t)}</td>
         <td class="col-pts-bar">
           <div class="points-bar-wrap">
             <div class="points-bar" style="width:${barWidth}%;background:${teamColor}"></div>
@@ -447,7 +467,8 @@ export function setStandingsRound(round) {
  */
 export async function initStandings(year) {
   const container = $('#standings-content');
-  if (container) {
+  const loadId = ++standingsLoadId;
+  if (container && activeYear !== year) {
     container.innerHTML = Array(10).fill('<div class="skeleton skeleton-row"></div>').join('');
   }
 
@@ -468,10 +489,12 @@ export async function initStandings(year) {
 
   try {
     const seasonData = await getSeasonData(year);
+    if (loadId !== standingsLoadId) return;
     activeSeasonData = seasonData;
 
     renderStandingsForCurrentState();
   } catch (err) {
+    if (loadId !== standingsLoadId) return;
     console.error('Standings init failed:', err);
     if (container) {
       container.innerHTML = '<div class="no-data"><div class="no-data-text">Failed to load standings</div></div>';
@@ -498,6 +521,11 @@ function renderStandingsForCurrentState() {
         <div class="no-data-subtext">Standings will appear once races are completed</div>
       </div>
     `;
+    // Otherwise the previous season's heatmap would stay on screen
+    if (heatmapContainer) {
+      heatmapContainer.innerHTML = `<div class="no-data"><div class="no-data-text">No race results yet for ${activeYear}</div></div>`;
+    }
+    setupToggleButtons();
     return;
   }
 
@@ -521,6 +549,18 @@ function renderStandingsForCurrentState() {
     const input = $('#standings-search-input');
     if (input) input.dispatchEvent(new Event('input'));
   }
+}
+
+/** Show either the points table or the finishing-position heatmap. */
+function applyDisplayMode() {
+  const isTable = displayMode === 'table';
+  $('#standings-view-table-btn')?.classList.toggle('active', isTable);
+  $('#standings-view-heatmap-btn')?.classList.toggle('active', !isTable);
+  const tableCard = $('#standings-content')?.closest('.glass-card');
+  const heatmapCard = $('#standings-heatmap-content')?.closest('.glass-card');
+  if (tableCard) tableCard.style.display = isTable ? '' : 'none';
+  if (heatmapCard) heatmapCard.style.display = isTable ? 'none' : '';
+  if (isTable) requestAnimationFrame(() => drawStandingsSparklines(cachedStandings, $('#standings-content')));
 }
 
 let searchWired = false;
@@ -551,27 +591,9 @@ function setupToggleButtons() {
 
   // Standings Table vs Heatmap View Switcher
   if (tableBtn && heatmapBtn) {
-    tableBtn.onclick = () => {
-      tableBtn.classList.add('active');
-      heatmapBtn.classList.remove('active');
-      const tableCard = $('#standings-content')?.closest('.glass-card');
-      if (tableCard) {
-        tableCard.style.display = 'block';
-        tableCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      }
-      const heatmapCard = $('#standings-heatmap-content')?.closest('.glass-card');
-      if (heatmapCard) heatmapCard.style.display = 'block';
-    };
-
-    heatmapBtn.onclick = () => {
-      heatmapBtn.classList.add('active');
-      tableBtn.classList.remove('active');
-      const heatmapCard = $('#standings-heatmap-content')?.closest('.glass-card');
-      if (heatmapCard) {
-        heatmapCard.style.display = 'block';
-        heatmapCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }
-    };
+    applyDisplayMode();
+    tableBtn.onclick = () => { displayMode = 'table'; applyDisplayMode(); };
+    heatmapBtn.onclick = () => { displayMode = 'heatmap'; applyDisplayMode(); };
   }
 
   setupSearchFilter();
@@ -648,15 +670,15 @@ function setupRoundSelector(standings) {
   // Build select options
   const isSeasonCompleted = !!standings.isFinished && !standings.isPreliminary;
   const latestLabel = isSeasonCompleted
-    ? `End of Season (Round ${totalRounds} • ${available[totalRounds - 1]?.circuit_short_name || 'Final'} GP)`
-    : `Latest (Round ${totalRounds} • ${available[totalRounds - 1]?.circuit_short_name || 'Latest'} GP)`;
+    ? 'Final standings'
+    : `Latest (round ${totalRounds})`;
 
   let optionsHtml = `<option value="latest" ${!isHistorical ? 'selected' : ''}>${latestLabel}</option>`;
   for (let i = 0; i < available.length; i++) {
     const r = available[i];
     const isSelected = isHistorical && currentRound === r.round;
     const sprintBadge = r.hasSprint ? ' (+Sprint)' : '';
-    optionsHtml += `<option value="${r.round}" ${isSelected ? 'selected' : ''}>Round ${r.round}: ${r.circuit_short_name} GP${sprintBadge}</option>`;
+    optionsHtml += `<option value="${r.round}" ${isSelected ? 'selected' : ''}>Round ${r.round}, ${r.circuit_short_name}</option>`;
   }
   select.innerHTML = optionsHtml;
 
@@ -865,7 +887,7 @@ export function renderFinishingHeatmap(standings, container, type = 'drivers') {
       <thead>
         <tr>
           <th style="width:40px; text-align:center;">Pos</th>
-          <th>${isDrivers ? 'Driver' : 'Constructor'}</th>
+          <th>${isDrivers ? 'Driver' : 'Team'}</th>
           <th style="width:40px; text-align:center; padding: 10px 4px;">P1</th>
           <th style="width:40px; text-align:center; padding: 10px 4px;">P2</th>
           <th style="width:40px; text-align:center; padding: 10px 4px;">P3</th>
@@ -889,13 +911,13 @@ export function renderFinishingHeatmap(standings, container, type = 'drivers') {
 
     const makeCell = (count) => {
       if (count === 0) {
-        return `<td style="text-align:center; font-family:'JetBrains Mono',monospace; font-size:0.8rem; color:rgba(255,255,255,0.06); padding: 8px 4px; border:1px solid rgba(255,255,255,0.02);">-</td>`;
+        return `<td style="text-align:center; font-family:'Archivo', sans-serif; font-size:0.8rem; color:rgba(255,255,255,0.06); padding: 8px 4px; border:1px solid rgba(255,255,255,0.02);">-</td>`;
       }
       const opacity = (count / maxCount) * 0.7 + 0.18;
       const bg = `rgba(${r}, ${g}, ${b}, ${opacity})`;
       const textCol = '#ffffff';
 
-      return `<td style="text-align:center; font-family:'JetBrains Mono',monospace; font-size:0.8rem; font-weight:800; color:${textCol}; background:${bg}; padding: 8px 4px; border:1px solid rgba(255,255,255,0.04);" class="heatmap-cell" data-count="${count}">
+      return `<td style="text-align:center; font-family:'Archivo', sans-serif; font-size:0.8rem; font-weight:800; color:${textCol}; background:${bg}; padding: 8px 4px; border:1px solid rgba(255,255,255,0.04);" class="heatmap-cell" data-count="${count}">
         ${count}
       </td>`;
     };
@@ -905,7 +927,7 @@ export function renderFinishingHeatmap(standings, container, type = 'drivers') {
     html += `
       <tr ${isDrivers ? `data-driver="${item.name_acronym}"` : `data-team="${item.team_name}"`} class="${isHeatFav ? 'fav-pinned-row' : ''}">
         <td style="text-align:center;">
-          <span class="position-badge" style="width:22px; height:22px; font-size:0.7rem; border-radius:50%;">${item.rank}</span>
+          <span class="position-badge" style="width:22px; height:22px; font-size:0.74rem; border-radius:50%;">${item.rank}</span>
         </td>
         <td>
           <div class="driver-cell" style="padding:0;">
@@ -919,7 +941,7 @@ export function renderFinishingHeatmap(standings, container, type = 'drivers') {
                   <span>${item.team_name}</span>${heatStar}
                 `}
               </div>
-              ${isDrivers ? `<div class="driver-team" style="font-size:0.68rem;opacity:0.75;">${item.team_name}</div>` : ''}
+              ${isDrivers ? `<div class="driver-team" style="font-size:0.74rem;opacity:0.75;">${item.team_name}</div>` : ''}
             </div>
           </div>
         </td>

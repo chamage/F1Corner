@@ -183,22 +183,22 @@ function renderFavoritesModalBody() {
   const driverChipHtml = favState.driver
     ? `
       <div class="fav-active-chip" style="--fav-chip-color:${pinnedDriverObj ? getTeamColor(pinnedDriverObj.team_colour) : 'var(--f1-red)'}">
-        <i class="fa-solid fa-star" style="color:#ffd700;font-size:0.72rem;"></i>
+        <i class="fa-solid fa-star" style="color:#ffd700;font-size:0.74rem;"></i>
         <span>Driver: <strong>${escapeAttr(pinnedDriverObj ? pinnedDriverObj.full_name : favState.driver)}</strong></span>
         <button type="button" class="fav-chip-clear" id="fav-clear-driver" title="Unpin favorite driver" aria-label="Unpin favorite driver">✕</button>
       </div>
     `
-    : `<div class="fav-active-chip empty"><i class="fa-regular fa-star"></i><span>No driver pinned</span></div>`;
+    : `<div class="fav-active-chip empty"><i class="fa-regular fa-star"></i><span>No driver yet</span></div>`;
 
   const teamChipHtml = favState.team
     ? `
       <div class="fav-active-chip" style="--fav-chip-color:${pinnedTeamObj ? getTeamColor(pinnedTeamObj.team_colour) : 'var(--f1-red)'}">
-        <i class="fa-solid fa-star" style="color:#ffd700;font-size:0.72rem;"></i>
+        <i class="fa-solid fa-star" style="color:#ffd700;font-size:0.74rem;"></i>
         <span>Team: <strong>${escapeAttr(favState.team)}</strong></span>
         <button type="button" class="fav-chip-clear" id="fav-clear-team" title="Unpin favorite team" aria-label="Unpin favorite team">✕</button>
       </div>
     `
-    : `<div class="fav-active-chip empty"><i class="fa-regular fa-star"></i><span>No constructor pinned</span></div>`;
+    : `<div class="fav-active-chip empty"><i class="fa-regular fa-star"></i><span>No team yet</span></div>`;
 
   let listHtml = '';
   if (activeModalTab === 'drivers') {
@@ -220,7 +220,7 @@ function renderFavoritesModalBody() {
           const color = getTeamColor(d.team_colour);
           const rank = drivers.indexOf(d) + 1;
           const avatar = d.headshot_url
-            ? `<img class="fav-pick-avatar" src="${escapeAttr(d.headshot_url)}" alt="${escapeAttr(d.name_acronym)}" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='inline-flex';"><span class="fav-pick-monogram" style="display:none;border-color:${color};color:${color};">${escapeAttr(d.name_acronym)}</span>`
+            ? `<img class="fav-pick-avatar" src="${escapeAttr(d.headshot_url)}" alt="${escapeAttr(d.name_acronym)}" loading="lazy" data-img-error="next"><span class="fav-pick-monogram" style="display:none;border-color:${color};color:${color};">${escapeAttr(d.name_acronym)}</span>`
             : `<span class="fav-pick-monogram" style="border-color:${color};color:${color};">${escapeAttr(d.name_acronym)}</span>`;
 
           return `
@@ -287,8 +287,8 @@ function renderFavoritesModalBody() {
         <div class="fav-modal-title-row">
           <span class="fav-modal-badge"><i class="fa-solid fa-star"></i></span>
           <div>
-            <h2>Pin Favorite Driver &amp; Team</h2>
-            <p>Pinned selections highlight across Standings, Race Telemetry, Command Center &amp; Head-to-Head.</p>
+            <h2>Choose favorites</h2>
+            <p>Your driver and team are highlighted across the site.</p>
           </div>
         </div>
         <div class="fav-active-strip">
@@ -300,10 +300,10 @@ function renderFavoritesModalBody() {
       <div class="fav-modal-controls">
         <div class="dm-tabs fav-modal-tabs" style="margin-bottom:0;">
           <button type="button" class="dm-tab ${activeModalTab === 'drivers' ? 'active' : ''}" data-fav-tab="drivers">
-            <i class="fa-solid fa-helmet-un"></i> Drivers (${drivers.length})
+            <i class="ic ic-helmet" aria-hidden="true"></i> Drivers (${drivers.length})
           </button>
           <button type="button" class="dm-tab ${activeModalTab === 'teams' ? 'active' : ''}" data-fav-tab="teams">
-            <i class="fa-solid fa-car-side"></i> Constructors (${constructors.length})
+            <i class="ic ic-car" aria-hidden="true"></i> Teams (${constructors.length})
           </button>
         </div>
         <div class="fav-search-wrap">

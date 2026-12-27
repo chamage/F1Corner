@@ -6,9 +6,9 @@
 // =============================================
 
 import { dbGet, dbSet, dbDelete } from './db.js';
-import { getSeasonData, computeStandingsFromSeason } from './season-data.js';
+import { getSeasonData, computeStandingsFromSeason, getSeasonScoringLimits } from './season-data.js';
 import { renderDriverStandings, renderConstructorStandings, renderFinishingHeatmap } from './standings.js';
-import { drawLineChart } from './charts.js';
+import { drawLineChart, withTeammateDashes } from './charts.js';
 import { getTeamColor, getPointsForPosition, isPast, $ } from './utils.js';
 import { getMeetings, getMeetingSessions, getFinishingOrder, getLaps, getSessionDrivers } from './api.js';
 
@@ -39,8 +39,52 @@ let chartTogglesInitialized = false;
 /**
  * Initialize the Alternate History Sandbox panel
  */
+let loadedYear = null;
+let altLoadId = 0;
+const CHART_PAD = 44;
+let chartUserEdited = false; // until the user picks lines, keep following the real top N
+
+/** Rules the season really used, so an untouched sandbox matches the era. */
+function getEraSettings(year) {
+  const era = getSeasonScoringLimits(year);
+  const presets = { modern: [25, 18, 15, 12, 10, 8, 6, 4, 2, 1], classic: [10, 8, 6, 5, 4, 3, 2, 1], retro: [10, 6, 4, 3, 2, 1] };
+  const match = Object.keys(presets).find(k => presets[k].join() === era.gpSlotPoints.join());
+  const customPoints = Array.from({ length: 10 }, (_, i) => (match ? presets.modern[i] : (era.gpSlotPoints[i] || 0)));
+  return {
+    pointsSystem: match || 'custom',
+    customPoints,
+    sprintPointsSystem: era.sprintSlotPoints[0] === 3 ? 'original' : 'modern',
+    fastestLapPoint: era.awardFastestLap ? 'on' : 'off',
+    doublePointsFinal: era.doublePointsFinal
+  };
+}
+
+/** Opening an official race loads it into the editor; that alone is not a modification. */
+function isSameAsOfficial(sessionKey, mod) {
+  const race = officialSeasonData?.races.find(r => r.session_key == sessionKey);
+  if (!race || !mod || race.results.length !== mod.results.length) return false;
+  return (race.fastest_lap_driver || null) == (mod.fastest_lap_driver || null)
+    && race.results.every((r, i) => r.driver_number === mod.results[i].driver_number
+      && r.position === mod.results[i].position
+      && r.status === mod.results[i].status);
+}
+
 export async function initAltHistory(year) {
+  if (loadedYear === year && officialSeasonData) {
+    // Background sync of the same season: take the new official results, keep unsaved edits
+    const loadId = ++altLoadId;
+    const fresh = await getSeasonData(year);
+    if (loadId !== altLoadId) return;
+    officialSeasonData = fresh;
+    refreshAltViews();
+    if (!activeSelectedSessionKey) populateRaceSelector();
+    return;
+  }
+  loadedYear = null;
   currentYear = year;
+  chartSelectedDrivers.clear();
+  chartSelectedConstructors.clear();
+  chartUserEdited = false;
   activeSelectedSessionKey = '';
   heatmapActiveType = 'drivers';
   
@@ -263,9 +307,13 @@ function getCurrentEditingSessionKey() {
  * Load data from IndexedDB and build sandbox state
  */
 async function loadAltData() {
+  const loadId = ++altLoadId;
+  const year = currentYear;
   try {
     // 1. Fetch official season details
-    officialSeasonData = await getSeasonData(currentYear);
+    const seasonData = await getSeasonData(year);
+    if (loadId !== altLoadId) return;
+    officialSeasonData = seasonData;
     
     // 2. Fetch customizations and settings for this year
     const savedMods = await dbGet('compiled_races', `althistory_mods_${currentYear}`);
@@ -275,23 +323,18 @@ async function loadAltData() {
     if (savedSettings) {
       sandboxSettings = savedSettings;
     } else {
-      sandboxSettings = {
-        pointsSystem: 'modern',
-        customPoints: [25, 18, 15, 12, 10, 8, 6, 4, 2, 1],
-        sprintPointsSystem: 'modern',
-        fastestLapPoint: 'auto',
-        doublePointsFinal: false
-      };
+      sandboxSettings = getEraSettings(currentYear);
     }
+    loadedYear = year;
 
     // Update status bar label & mod counter pill
     const modCount = Object.keys(userModifications).length;
     const syncStatusEl = $('#althistory-sync-status');
     if (syncStatusEl) {
       if (modCount === 0) {
-        syncStatusEl.textContent = 'Status: Cloned from official standings (no modifications)';
+        syncStatusEl.textContent = 'No changes yet. These are the official standings.';
       } else {
-        syncStatusEl.textContent = `Status: Sandbox active with ${modCount} simulated race${modCount > 1 ? 's' : ''}`;
+        syncStatusEl.textContent = `You changed ${modCount} race${modCount > 1 ? 's' : ''}`;
       }
     }
     const modCounterEl = $('#althistory-mod-counter');
@@ -304,25 +347,26 @@ async function loadAltData() {
       }
     }
 
-    // 3. Clone and apply overrides
-    buildAltSeasonData();
+    // 3. Apply overrides, compute standings, draw tables and chart
+    refreshAltViews();
 
-    // 4. Compute standings
-    altStandings = computeStandingsFromSeason(altSeasonData, false, sandboxSettings);
-
-    // 5. Populate dropdown selector
+    // 4. Populate dropdown selector
     populateRaceSelector();
-
-    // 6. Draw Dashboard / Standings / Charts
-    const activeStandingsType = $('.standings-toggle button.active[id^="alt-standings-"]').id.includes('drivers') ? 'drivers' : 'constructors';
-    renderAltStandingsTable(activeStandingsType);
-    renderAltHeatmap();
-    drawAltChampionshipChart();
     await renderRaceEditor();
 
   } catch (err) {
     console.error('[Alt History] Failed to load sandbox data:', err);
   }
+}
+
+/** Recompute the sandbox season and redraw everything that depends on it. */
+function refreshAltViews() {
+  buildAltSeasonData();
+  altStandings = computeStandingsFromSeason(altSeasonData, false, sandboxSettings);
+  const activeType = $('#alt-standings-constructors-btn')?.classList.contains('active') ? 'constructors' : 'drivers';
+  renderAltStandingsTable(activeType);
+  renderAltHeatmap();
+  drawAltChampionshipChart();
 }
 
 /**
@@ -479,14 +523,14 @@ function setupSettingsListeners() {
         newSaveBtn.style.background = '#2ecc71';
         newSaveBtn.style.borderColor = '#2ecc71';
         newSaveBtn.style.color = '#111116';
-        newSaveBtn.innerHTML = '<i class="fa-solid fa-check"></i> Rules Saved!';
+        newSaveBtn.innerHTML = '<i class="fa-solid fa-check"></i> Saved';
 
         setTimeout(() => {
           newSaveBtn.disabled = false;
           newSaveBtn.style.background = '';
           newSaveBtn.style.borderColor = '';
           newSaveBtn.style.color = '';
-          newSaveBtn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Save Sandbox Rules';
+          newSaveBtn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Save rules';
         }, 1500);
 
       } catch (err) {
@@ -495,7 +539,7 @@ function setupSettingsListeners() {
         newSaveBtn.style.background = '';
         newSaveBtn.style.borderColor = '';
         newSaveBtn.style.color = '';
-        newSaveBtn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Save Sandbox Rules';
+        newSaveBtn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Save rules';
       }
     });
   }
@@ -552,11 +596,11 @@ function populateRaceSelector() {
       const sprintSession = allSessions.find(s => s.meeting_key == meetingKey && s.session_name === 'Sprint');
       const isGpModified = userModifications[gp.session_key] !== undefined;
       const isSprintModified = sprintSession && userModifications[sprintSession.session_key] !== undefined;
-      badgeText = (isGpModified || isSprintModified) ? ' [Simulated]' : ' [Official]';
+      badgeText = (isGpModified || isSprintModified) ? ' (changed)' : '';
     } else if (simulated) {
-      badgeText = ' [Simulated GP]';
+      badgeText = ' (added by you)';
     } else {
-      badgeText = ' [Upcoming]';
+      badgeText = ' (upcoming)';
     }
 
     const opt = document.createElement('option');
@@ -1506,6 +1550,11 @@ async function saveCurrentRaceEdit() {
     // Make sure points properties are updated
     recalculatePointsInEditor();
 
+    // Races that were only opened, not changed, stay official
+    for (const [key, mod] of Object.entries(userModifications)) {
+      if (isSameAsOfficial(key, mod)) delete userModifications[key];
+    }
+
     // Write modifications map back to IndexedDB
     await dbSet('compiled_races', `althistory_mods_${currentYear}`, userModifications);
     
@@ -1517,14 +1566,14 @@ async function saveCurrentRaceEdit() {
       saveBtn.style.background = '#2ecc71';
       saveBtn.style.borderColor = '#2ecc71';
       saveBtn.style.color = '#111116';
-      saveBtn.innerHTML = '<i class="fa-solid fa-check"></i> Applied successfully!';
+      saveBtn.innerHTML = '<i class="fa-solid fa-check"></i> Saved';
       
       setTimeout(() => {
         saveBtn.disabled = false;
         saveBtn.style.background = '';
         saveBtn.style.borderColor = '';
         saveBtn.style.color = '';
-        saveBtn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Apply & Save results';
+        saveBtn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Save changes';
       }, 1500);
     }
 
@@ -1533,7 +1582,7 @@ async function saveCurrentRaceEdit() {
     alert('Failed to save alt history edits. See console for details.');
     if (saveBtn) {
       saveBtn.disabled = false;
-      saveBtn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Apply & Save results';
+      saveBtn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Save changes';
     }
   }
 }
@@ -1552,8 +1601,9 @@ function drawAltChampionshipChart(forceReset = false) {
   const standings = altStandings;
 
   // Initialize selected elements if empty
-  const needsReset = forceReset || chartSelectedDrivers.size === 0 || chartSelectedConstructors.size === 0;
+  const needsReset = forceReset || !chartUserEdited || chartSelectedDrivers.size === 0 || chartSelectedConstructors.size === 0;
   if (needsReset) {
+    chartUserEdited = false;
     chartSelectedDrivers.clear();
     chartSelectedConstructors.clear();
     
@@ -1597,15 +1647,16 @@ function drawAltChampionshipChart(forceReset = false) {
     return selectedSet.has(id);
   });
 
-  const datasets = activeItems.map(item => {
+  const datasets = withTeammateDashes(activeItems.map(item => {
     const label = chartActiveType === 'drivers' ? item.name_acronym : item.team_name;
     return {
       label: label,
       data: item.pointsHistory || [],
+      shortLabel: label.slice(0, 3).toUpperCase(),
       color: getTeamColor(item.team_colour),
       alpha: 0.9,
     };
-  });
+  }));
 
   chartCanvas._chartData = { datasets, sortedMeetings, activeItems };
 
@@ -1622,11 +1673,14 @@ function drawAltChampionshipChart(forceReset = false) {
     if (!data) return;
     requestAnimationFrame(() => {
       drawLineChart(chartCanvas, data.datasets, {
-        xLabel: 'Simulated Races Completed',
+        xLabel: 'Race',
         yLabel: 'Points',
         lineWidth: 2.5,
         showDots: true,
         yMin: 0,
+        padLeft: CHART_PAD,
+        padRight: CHART_PAD,
+        endLabels: true,
         hoveredIndex: hoverIndex,
       });
     });
@@ -1643,14 +1697,14 @@ function drawAltChampionshipChart(forceReset = false) {
       if (!data) return;
 
       const rect = chartCanvas.getBoundingClientRect();
-      const clientX = e.clientX || (e.touches && e.touches[0].clientX);
-      const clientY = e.clientY || (e.touches && e.touches[0].clientY);
+      const clientX = e.clientX ?? e.touches?.[0]?.clientX;
+      const clientY = e.clientY ?? e.touches?.[0]?.clientY;
       
       const mouseX = clientX - rect.left;
       const mouseY = clientY - rect.top;
 
-      const padLeft = 60;
-      const padRight = 20;
+      const padLeft = CHART_PAD;
+      const padRight = CHART_PAD;
       const plotW = rect.width - padLeft - padRight;
       
       if (mouseX >= padLeft && mouseX <= rect.width - padRight) {
@@ -1778,6 +1832,7 @@ function drawAltChampionshipChart(forceReset = false) {
   legendEl.querySelectorAll('.chart-legend-chip').forEach(chip => {
     chip.addEventListener('click', () => {
       const id = chip.dataset.id;
+      chartUserEdited = true;
       if (selectedSet.has(id)) {
         if (selectedSet.size > 1) {
           selectedSet.delete(id);

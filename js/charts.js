@@ -4,12 +4,36 @@
 // =============================================
 
 /**
+ * Repaint every visible canvas chart. Needed after a resize or rotation (canvases stretch)
+ * and after a tab becomes visible (canvases drawn while hidden have no size).
+ */
+export function redrawVisibleCharts() {
+  document.querySelectorAll('canvas').forEach(c => {
+    if (c._redraw && c.offsetWidth) c._redraw();
+  });
+}
+
+/**
+ * Give lines that share a colour (teammates) a dash pattern so they can be told apart.
+ */
+export function withTeammateDashes(datasets) {
+  const seen = new Map();
+  return datasets.map(ds => {
+    const n = seen.get(ds.color) || 0;
+    seen.set(ds.color, n + 1);
+    return n === 0 ? ds : { ...ds, dash: n === 1 ? [7, 5] : [2, 4] };
+  });
+}
+
+/**
  * Draw a multi-line chart (lap times, etc.)
  * @param {HTMLCanvasElement} canvas
  * @param {Array<{label, data: number[], color}>} datasets
  * @param {Object} options
  */
 export function drawLineChart(canvas, datasets, options = {}) {
+  canvas._redraw = () => drawLineChart(canvas, datasets, { ...options, hoveredIndex: undefined });
+  if (!canvas.offsetWidth) return; // hidden tab: redrawVisibleCharts() paints it once shown
   const ctx = canvas.getContext('2d');
   const dpr = window.devicePixelRatio || 1;
   const rect = canvas.getBoundingClientRect();
@@ -35,6 +59,7 @@ export function drawLineChart(canvas, datasets, options = {}) {
     yDecimals,
     hoveredIndex,
     xLabels,
+    endLabels = false,
   } = options;
 
   const plotW = W - padLeft - padRight;
@@ -43,8 +68,8 @@ export function drawLineChart(canvas, datasets, options = {}) {
   // Find data bounds
   let allVals = datasets.flatMap(d => d.data.filter(v => v != null && !isNaN(v)));
   if (!allVals.length) {
-    ctx.fillStyle = '#5a5a72';
-    ctx.font = '14px Inter, sans-serif';
+    ctx.fillStyle = '#9ba1aa';
+    ctx.font = '14px Archivo, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText('No data available', W / 2, H / 2);
     return;
@@ -76,7 +101,7 @@ export function drawLineChart(canvas, datasets, options = {}) {
 
   // Grid
   if (gridLines) {
-    ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+    ctx.strokeStyle = 'rgba(255,255,255,0.07)';
     ctx.lineWidth = 1;
     const gridCount = 5;
     for (let i = 0; i <= gridCount; i++) {
@@ -90,8 +115,8 @@ export function drawLineChart(canvas, datasets, options = {}) {
       const val = invertY
         ? yMin + ((yMax - yMin) / gridCount) * i
         : yMax - ((yMax - yMin) / gridCount) * i;
-      ctx.fillStyle = '#5a5a72';
-      ctx.font = '10px JetBrains Mono, monospace';
+      ctx.fillStyle = '#9ba1aa';
+      ctx.font = '10px Archivo, sans-serif';
       ctx.textAlign = 'right';
       
       const isIntegerOnly = !allVals.some(v => v % 1 !== 0);
@@ -102,8 +127,8 @@ export function drawLineChart(canvas, datasets, options = {}) {
 
   // X axis labels
   if (maxLen > 1) {
-    ctx.fillStyle = '#5a5a72';
-    ctx.font = '10px JetBrains Mono, monospace';
+    ctx.fillStyle = '#9ba1aa';
+    ctx.font = '10px Archivo, sans-serif';
     ctx.textAlign = 'center';
     const step = Math.max(1, Math.floor(maxLen / 10));
     for (let i = 0; i < maxLen; i += step) {
@@ -122,6 +147,7 @@ export function drawLineChart(canvas, datasets, options = {}) {
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
     ctx.globalAlpha = ds.alpha || 0.85;
+    ctx.setLineDash(ds.dash || []);
     ctx.beginPath();
     let started = false;
     for (let i = 0; i < ds.data.length; i++) {
@@ -133,6 +159,7 @@ export function drawLineChart(canvas, datasets, options = {}) {
       else ctx.lineTo(x, y);
     }
     ctx.stroke();
+    ctx.setLineDash([]);
 
     if (showDots) {
       for (let i = 0; i < ds.data.length; i++) {
@@ -145,6 +172,26 @@ export function drawLineChart(canvas, datasets, options = {}) {
       }
     }
     ctx.globalAlpha = 1;
+  }
+
+  // Direct labels at the end of each line, nudged apart so they never overlap
+  if (endLabels) {
+    const labels = datasets.map(ds => {
+      let i = ds.data.length - 1;
+      while (i >= 0 && (ds.data[i] == null || isNaN(ds.data[i]))) i--;
+      return i < 0 ? null : { text: ds.shortLabel || ds.label, color: ds.color, y: yPos(ds.data[i]) };
+    }).filter(Boolean).sort((a, b) => a.y - b.y);
+    const gap = 13;
+    for (let i = 1; i < labels.length; i++) labels[i].y = Math.max(labels[i].y, labels[i - 1].y + gap);
+    for (let i = labels.length - 1; i >= 0; i--) {
+      labels[i].y = Math.min(labels[i].y, (i === labels.length - 1 ? padTop + plotH : labels[i + 1].y - gap));
+    }
+    ctx.font = '600 11px Archivo, sans-serif';
+    ctx.textAlign = 'left';
+    for (const l of labels) {
+      ctx.fillStyle = l.color || '#f0f0f5';
+      ctx.fillText(l.text, padLeft + plotW + 8, l.y + 4);
+    }
   }
 
   // Hover indicator line & dot highlights
@@ -220,7 +267,7 @@ export function drawBarChart(canvas, data, options = {}) {
 
     // Label
     ctx.fillStyle = '#9898ad';
-    ctx.font = '11px JetBrains Mono, monospace';
+    ctx.font = '11px Archivo, sans-serif';
     ctx.textAlign = 'right';
     ctx.fillText(item.label, padLeft - 8, y + barHeight / 2 + 4);
 
@@ -234,7 +281,7 @@ export function drawBarChart(canvas, data, options = {}) {
 
     // Value
     ctx.fillStyle = '#f0f0f5';
-    ctx.font = '11px JetBrains Mono, monospace';
+    ctx.font = '11px Archivo, sans-serif';
     ctx.textAlign = 'left';
     ctx.fillText(item.value, padLeft + barW + 8, y + barHeight / 2 + 4);
   });
@@ -244,6 +291,8 @@ export function drawBarChart(canvas, data, options = {}) {
  * Draw a tiny sparkline
  */
 export function drawSparkline(canvas, data, color = '#e10600', filled = false) {
+  canvas._redraw = () => drawSparkline(canvas, data, color, filled);
+  if (!canvas.offsetWidth) return;
   const ctx = canvas.getContext('2d');
   const dpr = window.devicePixelRatio || 1;
   const rect = canvas.getBoundingClientRect();

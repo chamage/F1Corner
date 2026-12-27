@@ -1,10 +1,12 @@
-const CACHE_NAME = 'pitcorner-shell-v148'; // v146: Dynamic API-Driven Qualifying Cutoffs (22-Car / 11-Team 2026 Grid Support)
+const CACHE_NAME = 'pitcorner-shell-v152'; // v152: v4.1.0 telemetry, older lap times
 const STATIC_ASSETS = [
   './',
   './index.html',
   './index.css',
+  './theme.css',
   './manifest.json',
   './js/app.js',
+  './js/sw-register.js',
   './js/api.js',
   './js/utils.js',
   './js/season-data.js',
@@ -14,6 +16,7 @@ const STATIC_ASSETS = [
   './js/standings.js',
   './js/calendar.js',
   './js/race-detail.js',
+  './js/telemetry.js',
   './js/h2h.js',
   './js/driver-profile.js',
   './js/team-profile.js',
@@ -80,6 +83,20 @@ self.addEventListener('fetch', event => {
     return;
   }
 
+  // Prepared season data: always try the network first so new results show up, cache for offline
+  if (url.pathname.includes('/data/')) {
+    event.respondWith(
+      fetch(event.request).then(networkResponse => {
+        if (networkResponse.status === 200) {
+          const copy = networkResponse.clone();
+          caches.open(CACHE_NAME).then(cache => cache.put(event.request, copy));
+        }
+        return networkResponse;
+      }).catch(() => caches.match(event.request).then(hit => hit || Response.error()))
+    );
+    return;
+  }
+
   // 2. For navigation requests (like index.html), use Network-First strategy to guarantee instant updates
   if (event.request.mode === 'navigate') {
     event.respondWith(
@@ -91,7 +108,8 @@ self.addEventListener('fetch', event => {
           return networkResponse;
         });
       }).catch(() => {
-        return caches.match(event.request) || caches.match('./index.html');
+        // caches.match() returns a promise, so `a || b` would never reach the fallback
+        return caches.match(event.request).then(hit => hit || caches.match('./index.html'));
       })
     );
     return;
@@ -108,9 +126,8 @@ self.addEventListener('fetch', event => {
             }
             return networkResponse;
           })
-          .catch(() => {
-            // absorb background fetch failures gracefully
-          });
+          // Offline: fall back to the cached copy, or a proper network error (never undefined)
+          .catch(() => cachedResponse || Response.error());
 
         return cachedResponse || fetchPromise;
       });

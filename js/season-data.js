@@ -5,12 +5,12 @@
 // Dynamic standings are built from individual race records.
 // =============================================
 
-import { getMeetings, getRaceSessions, getSessionDrivers, getFinishingOrder, getStints, getSessions, getLaps, safeEnrichDrivers, registerDriverNationalityFromRecord, isApiLocked } from './api.js';
-import { isPast, getPointsForPosition } from './utils.js';
-import { dbGet, dbSet, dbDelete, dbClear, dbGetAllKeys, dbGetMultiple } from './db.js';
+import { getMeetings, getRaceSessions, getSessionDrivers, getFinishingOrder, getStints, getSessions, getLaps, safeEnrichDrivers, registerDriverNationalityFromRecord, isApiLocked, getOfficialStandings, getSnapshot, translateNationalityToCountry } from './api.js';
+import { isPast, getPointsForPosition, useSeasonNationalities } from './utils.js';
+import { dbGet, dbSet, dbDelete, dbGetAllKeys, dbGetMultiple } from './db.js';
 
 const LS_RACE_PREFIX = 'f1c_compiled_race_';
-const LS_RACE_VERSION = 30; // v30: include official Qualifying Q1/Q2/Q3 segment times & dynamic 11-team cutoffs
+export const LS_RACE_VERSION = 30; // v30: include official Qualifying Q1/Q2/Q3 segment times & dynamic 11-team cutoffs
 const LS_QUALI_VERSION = 24; // Bump quali cache to v24 for enriched reserve driver team & nationality metadata
 
 function hasUnresolvedSessionTeam(compiled) {
@@ -48,6 +48,8 @@ let seasonCache = new Map(); // year -> compiled season data
 let raceCache = new Map();   // session_key -> compiled race data
 let seasonPromises = new Map(); // year -> Promise of compiled season data
 const runningBackgroundLoads = new Set();
+const refetchRequested = new Set(); // sessions the user cleared by hand: skip the prepared file for these
+const officialStandingsByYear = new Map(); // year -> official final tables (historical seasons only)
 
 // ── IndexedDB helpers ──
 
@@ -56,60 +58,16 @@ function lsRaceKey(sessionKey, isQuali = false) {
   return `${LS_RACE_PREFIX}v${version}_${sessionKey}`;
 }
 
-async function loadRaceFromStorage(sessionKey, isQuali = false) {
-  try {
-    const key = lsRaceKey(sessionKey, isQuali);
-    const compiled = await dbGet('compiled_races', key);
-    if (!compiled) return null;
-
-    // Invalidation check for retro seasons to ensure they have the new 'points' field:
-    // If the session is a retro season race/sprint, and the results do not have 'points' mapped,
-    // invalidate it (return null) to force a fast offline re-compile from bulk Ergast data.
-    if (compiled && !isQuali && !compiled.is_incomplete) {
-      const [year] = sessionKey.split('_');
-      if (parseInt(year) <= 2022) {
-        const hasPoints = compiled.results && compiled.results.length > 0 && compiled.results[0].points !== undefined;
-        if (!hasPoints) {
-          await dbDelete('compiled_races', key);
-          return null;
-        }
-      }
-    }
-
-    if (isApiLocked() && compiled && Array.isArray(compiled.results) && compiled.results.length > 0) {
-      return compiled;
-    }
-
-    // Auto-expiration for recent races:
-    // If the session ended less than 24 hours ago, expire it after 15 minutes to allow post-race penalty/disqualification updates.
-    if (compiled && compiled.date_end && !isApiLocked()) {
-      const timeSinceEnd = Date.now() - new Date(compiled.date_end).getTime();
-      const oneDay = 24 * 60 * 60 * 1000;
-      if (timeSinceEnd > 0 && timeSinceEnd < oneDay) {
-        const timeSinceCompiled = Date.now() - (compiled.compiledAt || 0);
-        if (timeSinceCompiled > 15 * 60 * 1000) {
-          console.log(`[Season] 🔄 Revalidating cache for recent session ${sessionKey} (compiled ${Math.round(timeSinceCompiled / 60000)} mins ago) to check for penalty updates`);
-          return null;
-        }
-      }
-    }
-
-    if (compiled && hasUnresolvedSessionTeam(compiled) && !isApiLocked()) {
-      if (Date.now() - (compiled.compiledAt || 0) > 15 * 60 * 1000) {
-        return null;
-      }
-    }
-
-    if (compiled && compiled.is_incomplete) {
-      if (Date.now() - (compiled.compiledAt || 0) > 30 * 60 * 1000 && !isApiLocked()) {
-        await dbDelete('compiled_races', key);
-      }
-      return null;
-    }
-    return compiled;
-  } catch {
-    return null;
-  }
+/**
+ * Sessions that ended in the last 24h can still change (post-race penalties, disqualifications),
+ * so a compiled copy older than 15 minutes gets refreshed in the background.
+ */
+function needsPenaltyRecheck(compiled) {
+  if (!compiled || !compiled.date_end) return false;
+  const sinceEnd = Date.now() - new Date(compiled.date_end).getTime();
+  return sinceEnd > 0
+    && sinceEnd < 24 * 60 * 60 * 1000
+    && Date.now() - (compiled.compiledAt || 0) > 15 * 60 * 1000;
 }
 
 async function saveRaceToStorage(sessionKey, raceData, isQuali = false) {
@@ -167,7 +125,22 @@ function computeOrderFromLaps(laps) {
  * Fetches the race list, then loads/compiles each race individually.
  * Zero-corruption standings: a single failed race fetch doesn't block others or corrupt the cache.
  */
-export function getSeasonData(year) {
+export async function getSeasonData(year) {
+  const seasonData = await loadSeasonData(year);
+  if (Number(year) <= 2022 && !officialStandingsByYear.has(year)) {
+    const official = await getOfficialStandings(year).catch(err => {
+      console.warn(`[Season] Official ${year} standings unavailable, using computed totals:`, err?.message || err);
+      return null;
+    });
+    if (official) officialStandingsByYear.set(year, official);
+  }
+  useSeasonNationalities([...(seasonData.drivers?.values() || [])]
+    .map(d => [d.name_acronym, translateNationalityToCountry(d.nationality)])
+    .filter(([, country]) => country));
+  return seasonData;
+}
+
+function loadSeasonData(year) {
   // Check in-memory season cache
   if (seasonCache.has(year)) {
     const cached = seasonCache.get(year);
@@ -201,9 +174,10 @@ export function getSeasonData(year) {
         getMeetings(year).catch(() => [])
       ]);
 
-      let [cachedSeason, [gpSessions, sprintSessions, qualifyingSessions, meetings]] = await Promise.all([
+      let [cachedSeason, [gpSessions, sprintSessions, qualifyingSessions, meetings], snapshot] = await Promise.all([
         dbSeasonPromise,
-        sessionsPromise
+        sessionsPromise,
+        getSnapshot(year)
       ]);
 
       const hydrateCachedSeason = (seasonObj) => {
@@ -262,6 +236,19 @@ export function getSeasonData(year) {
         }
       }
 
+      // Prepared season file: fills in whatever this browser doesn't have, or has an older copy of
+      const prepared = snapshot?.season?.version === LS_RACE_VERSION ? snapshot.season : null;
+      if (prepared) {
+        for (const session of [...prepared.races, ...prepared.qualifying]) {
+          const local = raceCache.get(session.session_key);
+          const isNewer = !local || local.is_incomplete || (session.compiledAt || 0) > (local.compiledAt || 0);
+          if (isNewer && !refetchRequested.has(String(session.session_key))) {
+            raceCache.set(session.session_key, session);
+            if (cachedSeason) cachedSeason.version = null; // rebuild the combined copy below
+          }
+        }
+      }
+
       // Synthesize upcoming GP session entries for future meetings whose session schedule isn't published yet
       const gpMeetings = (meetings || []).filter(m =>
         m.meeting_name && m.meeting_name.includes('Grand Prix') && !m.is_cancelled
@@ -308,8 +295,8 @@ export function getSeasonData(year) {
         const totalSessionCountMatches = (cachedSeason.totalRaceSessions || []).length === allRaceSessions.length;
 
         if (cachedSeason.version === LS_RACE_VERSION && totalSessionCountMatches && cachedSeason.races.length === completedRaceCount && cachedSeason.qualifying.length === completedQualiCount) {
-          const hasIncomplete = cachedSeason.races.some(r => r.is_incomplete || hasUnresolvedSessionTeam(r))
-            || cachedSeason.qualifying.some(q => q.is_incomplete || hasUnresolvedSessionTeam(q));
+          const hasIncomplete = cachedSeason.races.some(r => r.is_incomplete || hasUnresolvedSessionTeam(r) || needsPenaltyRecheck(r))
+            || cachedSeason.qualifying.some(q => q.is_incomplete || hasUnresolvedSessionTeam(q) || needsPenaltyRecheck(q));
 
           if (!hasIncomplete) {
             seasonCache.set(year, cachedSeason);
@@ -398,6 +385,11 @@ export function getSeasonData(year) {
         if (compiledRace && !compiledRace.is_incomplete) {
           races.push(compiledRace);
           cacheHits++;
+          // Keep showing the cached result, but refresh it in the background
+          if (!isApiLocked() && needsPenaltyRecheck(compiledRace)) {
+            staleRaceFallback.set(session.session_key, compiledRace);
+            missingSessions.push(session);
+          }
         } else {
           missingSessions.push(session);
         }
@@ -409,6 +401,10 @@ export function getSeasonData(year) {
         if (compiledQuali && !compiledQuali.is_incomplete) {
           qualifying.push(compiledQuali);
           cacheHits++;
+          if (!isApiLocked() && needsPenaltyRecheck(compiledQuali)) {
+            staleRaceFallback.set(session.session_key, compiledQuali);
+            missingQuali.push(session);
+          }
         } else {
           missingQuali.push(session);
         }
@@ -468,8 +464,10 @@ export function getSeasonData(year) {
         qualifying,
         drivers,
         totalRaceSessions: allRaceSessions,
-        is_preliminary: hasMissing,
-        is_fetching_background: hasMissing
+        is_preliminary: races.length < completedSessions.length || qualifying.length < completedQuali.length,
+        is_fetching_background: hasMissing,
+        sync_done: races.length + qualifying.length,
+        sync_total: completedSessions.length + completedQuali.length
       };
 
       seasonCache.set(year, finalSeason);
@@ -1416,6 +1414,7 @@ export function computeStandingsFromSeason(seasonData, roundOrExcludeLast = fals
           position,
           isSprint,
           session_key: race.session_key,
+          meeting_key: race.meeting_key,
           status: status,
           points: pts,
           team_name: raceTeamName,
@@ -1525,6 +1524,7 @@ export function computeStandingsFromSeason(seasonData, roundOrExcludeLast = fals
             position: 20,
             isSprint,
             session_key: race.session_key,
+            meeting_key: race.meeting_key,
             status: status,
             points: 0,
             team_name: entryTeamName,
@@ -1902,6 +1902,23 @@ export function computeStandingsFromSeason(seasonData, roundOrExcludeLast = fals
     constructorStandings.forEach(c => { c.positionChange = 0; });
   }
 
+  // ── Apply the official final tables where they differ from summed race points ──
+  let officialNote = false;
+  const official = officialStandingsByYear.get(Number(seasonData.year));
+  if (official && !customSandboxSettings && !isPrelim && isFinished
+      && roundOrExcludeLast !== true && sortedMeetings.length === totalCompletedMeetings) {
+    const driversChanged = applyOfficialTable(driverStandings, official.drivers, 'full_name');
+    const teamsChanged = applyOfficialTable(constructorStandings, official.constructors, 'team_name');
+    officialNote = driversChanged || teamsChanged;
+    // The round-by-round clinch maths uses summed points, so it doesn't hold for these seasons
+    if (driversChanged && driverStandings[0]) {
+      driverClinchMeeting = { name_acronym: driverStandings[0].name_acronym, driver_number: driverStandings[0].driver_number, official: true };
+    }
+    if (teamsChanged && constructorStandings[0]) {
+      constructorClinchMeeting = { team_name: constructorStandings[0].team_name, official: true };
+    }
+  }
+
   const selectedMeeting = sortedMeetings.length > 0 ? sortedMeetings[sortedMeetings.length - 1] : null;
 
   return {
@@ -1923,6 +1940,10 @@ export function computeStandingsFromSeason(seasonData, roundOrExcludeLast = fals
     raceCount: evaluatedRaceSessions.filter(r => r.session_name === 'Race').length,
     raceSessions: evaluatedRaceSessions,
     isPreliminary: isPrelim,
+    syncDone: seasonData.sync_done || 0,
+    syncTotal: seasonData.sync_total || 0,
+    usesOfficialTotals: officialNote,
+    hasConstructorsTitle: Number(seasonData.year) >= 1958,
     isFinished: isFinished && !isPrelim,
     totalGPs: gpSessions.length,
     totalSprints: sprintSessions.length,
@@ -1947,11 +1968,54 @@ export function computeStandingsFromSeason(seasonData, roundOrExcludeLast = fals
   };
 }
 
+/**
+ * Overwrite points and order with the official table. Returns true if anything differed.
+ * Rows the official table doesn't rank keep their computed order at the bottom.
+ */
+function applyOfficialTable(rows, officialRows, nameField) {
+  if (!Array.isArray(officialRows) || officialRows.length === 0) return false;
+  const byName = new Map(officialRows.map(r => [r[nameField], r]));
+  // Different naming would leave rows unmatched; only trust the table if it covers our leaders
+  if (rows.slice(0, 3).some(r => !byName.has(r[nameField]))) return false;
+
+  const before = rows.map(r => r[nameField]).join('|');
+  let pointsDiffer = false;
+  for (const r of rows) {
+    const o = byName.get(r[nameField]);
+    if (o && Math.abs(o.points - r.points) > PTS_EPS) {
+      r.grossPoints = r.points;
+      r.points = o.points;
+      pointsDiffer = true;
+    }
+  }
+  const rank = r => byName.get(r[nameField])?.position || Infinity;
+  const computedIdx = new Map(rows.map((r, i) => [r, i]));
+  rows.sort((a, b) => {
+    const ra = rank(a), rb = rank(b);
+    return ra === rb ? computedIdx.get(a) - computedIdx.get(b) : ra - rb;
+  });
+  const changed = pointsDiffer || before !== rows.map(r => r[nameField]).join('|');
+  if (changed) {
+    rows.forEach((r, i) => {
+      r.positionChange = 0;
+      r.currentPos = r.bestPos = r.worstPos = i + 1;
+      r.canWinTitle = i === 0;
+      r.maxPossiblePoints = r.points;
+    });
+  }
+  return changed;
+}
+
 export async function clearSeasonCache() {
   seasonCache.clear();
   raceCache.clear();
+  officialStandingsByYear.clear();
   try {
-    await dbClear('compiled_races');
+    // Sandbox edits share this store; they are the user's own work, not cache, so keep them
+    const keys = await dbGetAllKeys('compiled_races');
+    await Promise.all(keys
+      .filter(k => !String(k).startsWith('althistory_'))
+      .map(k => dbDelete('compiled_races', k)));
     console.log('[Season] Cleared compiled races cache in IndexedDB');
   } catch (e) {
     console.error('[Season] Failed to clear compiled races cache in IndexedDB:', e);
@@ -1963,6 +2027,7 @@ export async function clearSeasonCache() {
  */
 export async function clearSingleSeasonCache(year) {
   const cached = seasonCache.get(year);
+  officialStandingsByYear.delete(Number(year));
   const deletePromises = [dbDelete('compiled_races', `season_compiled_${year}`)];
   if (cached) {
     if (cached.races) {
@@ -1983,7 +2048,7 @@ export async function clearSingleSeasonCache(year) {
     try {
       const keys = await dbGetAllKeys('compiled_races');
       for (const key of keys) {
-        if (typeof key === 'string' && (key.includes(`_${year}_race`) || key.includes(`_${year}_sprint`) || key.includes(`_${year}_qualifying`))) {
+        if (typeof key === 'string' && key.startsWith(LS_RACE_PREFIX) && key.includes(`_${year}_`)) {
           deletePromises.push(dbDelete('compiled_races', key));
         }
       }
@@ -2003,6 +2068,7 @@ export async function clearMeetingCompilerCache(year, sessions) {
 
   for (const s of sessions) {
     const sessionKey = s.session_key;
+    refetchRequested.add(String(sessionKey));
     // Clear both possible compile versions to be thorough
     deletePromises.push(dbDelete('compiled_races', lsRaceKey(sessionKey, false)));
     deletePromises.push(dbDelete('compiled_races', lsRaceKey(sessionKey, true)));
@@ -2188,7 +2254,9 @@ async function triggerSeasonUpdate(year, allRaceSessions, completedSessions, com
     drivers,
     totalRaceSessions: allRaceSessions,
     is_preliminary: (races.length < completedSessions.length || qualifying.length < completedQuali.length || incompleteSkips > 0),
-    is_fetching_background: runningBackgroundLoads.has(year)
+    is_fetching_background: runningBackgroundLoads.has(year),
+    sync_done: races.length + qualifying.length,
+    sync_total: completedSessions.length + completedQuali.length
   };
 
   seasonCache.set(year, finalSeason);

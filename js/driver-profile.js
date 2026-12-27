@@ -91,11 +91,13 @@ export function showDriverProfile(driver, standings, raceSessions) {
   if (clinchInfo) {
     championBannerHtml = `
       <div class="dm-champ-banner" style="background:linear-gradient(135deg, rgba(255, 215, 0, 0.14), rgba(255, 215, 0, 0.03)); border: 1px solid rgba(255, 215, 0, 0.38); border-radius: var(--radius-md); padding: var(--space-md); text-align: center; margin-bottom: var(--space-md); box-shadow: 0 0 18px rgba(255, 215, 0, 0.14);">
-        <div style="font-family:'Outfit',sans-serif; font-weight:800; font-size:1.05rem; color:#ffd700; display:flex; align-items:center; justify-content:center; gap:8px;">
+        <div style="font-family:'Archivo',sans-serif; font-weight:800; font-size:1.05rem; color:#ffd700; display:flex; align-items:center; justify-content:center; gap:8px;">
           <i class="fa-solid fa-crown"></i> ${standings.year} WORLD CHAMPION
         </div>
         <div style="font-size:0.76rem; color:var(--text-secondary); margin-top:4px; line-height:1.4;">
-          Clinched the Drivers' World Championship at the <strong style="color:var(--text-primary);">${clinchInfo.circuit_short_name} Grand Prix</strong> (Round ${clinchInfo.round}).
+          ${clinchInfo.official
+            ? `Won the title on the official points count of ${driver.points}.`
+            : `Clinched the Drivers' World Championship at the <strong style="color:var(--text-primary);">${clinchInfo.circuit_short_name} Grand Prix</strong> (Round ${clinchInfo.round}).`}
         </div>
       </div>
     `;
@@ -491,23 +493,23 @@ export function showDriverProfile(driver, standings, raceSessions) {
 
       return `
         <div class="dm-duel-card" style="margin-bottom:var(--space-md);">
-          <div style="font-size:0.72rem;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.05em;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <div style="font-size:0.74rem;font-weight:700;color:var(--text-muted);display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
             <span>vs Teammate — <strong style="color:var(--text-primary);">${stint.teammate.full_name || stint.teammate.name_acronym}</strong></span>
             <span class="dm-stint-pill">${badgeParts.join(' · ')}</span>
           </div>
           <div class="dm-duel-header">
             <div class="dm-duel-driver">
-              <img src="${driver.headshot_url || ''}" alt="${driver.name_acronym}" class="dm-duel-img" style="border-color:${cLeft};" onerror="this.style.display='none'">
+              <img src="${driver.headshot_url || ''}" alt="${driver.name_acronym}" class="dm-duel-img" style="border-color:${cLeft};" data-img-error="hide">
               <div class="dm-duel-name" style="color:${cLeft};">${driver.name_acronym}</div>
-              <span style="font-size:0.65rem;color:var(--text-muted);">Best: ${stint.best1}</span>
+              <span style="font-size:0.74rem;color:var(--text-muted);">Best: ${stint.best1}</span>
             </div>
             <div style="display:flex;flex-direction:column;align-items:center;gap:5px;">
               <div class="dm-duel-vs">VS</div>
             </div>
             <button type="button" class="dm-duel-driver pm-clickable-driver" data-open-driver="${stint.teammate.name_acronym}" title="Open ${stint.teammate.name_acronym} profile">
-              <img src="${stint.teammate.headshot_url || ''}" alt="${stint.teammate.name_acronym}" class="dm-duel-img" style="border-color:#94a3b8;" onerror="this.style.display='none'">
-              <div class="dm-duel-name" style="color:var(--text-primary);display:inline-flex;align-items:center;gap:4px;">${stint.teammate.name_acronym} <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:0.58rem;opacity:0.65;"></i></div>
-              <span style="font-size:0.65rem;color:var(--text-muted);">Best: ${stint.best2}</span>
+              <img src="${stint.teammate.headshot_url || ''}" alt="${stint.teammate.name_acronym}" class="dm-duel-img" style="border-color:#94a3b8;" data-img-error="hide">
+              <div class="dm-duel-name" style="color:var(--text-primary);display:inline-flex;align-items:center;gap:4px;">${stint.teammate.name_acronym} <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:0.74rem;opacity:0.65;"></i></div>
+              <span style="font-size:0.74rem;color:var(--text-muted);">Best: ${stint.best2}</span>
             </button>
           </div>
           <div class="dm-duel-body">
@@ -530,7 +532,7 @@ export function showDriverProfile(driver, standings, raceSessions) {
                     <span class="dm-tm-val" style="color:${leftBetter ? cLeft : 'var(--text-secondary)'};font-weight:${leftBetter ? '800' : '600'};">${row.v1}</span>
                   </div>
                   <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;">
-                    <div style="font-size:0.68rem;text-transform:uppercase;letter-spacing:0.06em;color:var(--text-muted);text-align:center;font-weight:700;">${row.label}</div>
+                    <div style="font-size:0.74rem;color:var(--text-muted);text-align:center;font-weight:700;">${row.label}</div>
                     <div class="dm-tm-bar">
                       <div class="dm-tm-bar-left" style="width:${pct1}%;background:${cLeft};"></div>
                       <div class="dm-tm-bar-right" style="width:${100 - pct1}%;background:#64748b;opacity:0.55;"></div>
@@ -697,7 +699,7 @@ export function showDriverProfile(driver, standings, raceSessions) {
 
       return `
         <div class="dm-race-bar-wrap" title="${titleText}">
-          <div class="dm-race-pos" style="${(isDNF || isDNS || isDSQ) ? 'color: var(--f1-red); font-weight: 700; font-size: 0.62rem;' : ''}">${posText}</div>
+          <div class="dm-race-pos" style="${(isDNF || isDNS || isDSQ) ? 'color: var(--f1-red); font-weight: 700; font-size: 0.74rem;' : ''}">${posText}</div>
           <div class="dm-race-bar" style="height:${heightPct}%;background:${barColor};border-radius:3px 3px 0 0;${barStyle}"></div>
           <div class="dm-race-bar-label">${shortLabel}</div>
         </div>
@@ -787,7 +789,7 @@ export function showDriverProfile(driver, standings, raceSessions) {
     consistencyHtml = `
       <div class="dm-section-title" style="display:flex;justify-content:space-between;align-items:center;">
         <span>Finish Consistency</span>
-        <span style="font-family:'JetBrains Mono',monospace;font-size:0.7rem;color:var(--text-muted);text-transform:none;">Spread: ${finishStdDev}</span>
+        <span style="font-family:'Archivo', sans-serif;font-size:0.74rem;color:var(--text-muted);text-transform:none;">Spread: ${finishStdDev}</span>
       </div>
       <div class="dm-consistency-wrap">
         <div class="dm-consistency-label">${consistencyLabel}</div>
@@ -899,7 +901,7 @@ export function showDriverProfile(driver, standings, raceSessions) {
             </div>
           </div>
           <div class="champ-outlook-pts-box">
-            <div class="champ-outlook-pts-ceil">${driver.points} <span style="color:var(--text-muted);font-weight:500;">→</span> <strong>${maxPossiblePts}</strong> <span style="font-size:0.72rem;color:var(--text-muted);">pts max</span></div>
+            <div class="champ-outlook-pts-ceil">${driver.points} <span style="color:var(--text-muted);font-weight:500;">→</span> <strong>${maxPossiblePts}</strong> <span style="font-size:0.74rem;color:var(--text-muted);">pts max</span></div>
             <div class="champ-outlook-pts-meta">${evParts.join(' + ')} left · +${maxRemDriverPts} max (${ruleNotes.join(' · ')})</div>
           </div>
         </div>
@@ -968,7 +970,7 @@ export function showDriverProfile(driver, standings, raceSessions) {
       const st = res.status || 'FINISHED';
       if (st !== 'FINISHED') return `<span class="pm-pos-pill pm-pos-dnf">${st}</span>`;
       const flIcon = (!isSpr && m.raceSession && fastestLapSessionKeys.has(m.raceSession.session_key))
-        ? ' <i class="fa-solid fa-bolt" style="color:#c084fc;font-size:0.65rem;" title="Fastest Lap"></i>'
+        ? ' <i class="fa-solid fa-bolt" style="color:#c084fc;font-size:0.74rem;" title="Fastest Lap"></i>'
         : '';
       const cls = res.position === 1 ? 'pm-pos-p1'
         : res.position === 2 ? 'pm-pos-p2'
@@ -983,7 +985,7 @@ export function showDriverProfile(driver, standings, raceSessions) {
         <td class="pm-td-mono" style="color:var(--text-muted);">R${idx + 1}</td>
         <td>
           <div style="font-weight:700;color:var(--text-primary);">${m.circuit}</div>
-          ${hasMultipleTeams ? `<div style="font-size:0.65rem;color:${rowTeamCol};font-weight:600;">${rowTeamName}</div>` : ''}
+          ${hasMultipleTeams ? `<div style="font-size:0.74rem;color:${rowTeamCol};font-weight:600;">${rowTeamName}</div>` : ''}
         </td>
         ${hasSprints ? `<td style="text-align:center;">${m.sprintSession ? formatResBadge(spRes, true) : '<span style="color:var(--text-muted);opacity:0.4;">·</span>'}</td>` : ''}
         <td style="text-align:center;">${formatResBadge(gpRes, false)}</td>
@@ -1027,14 +1029,14 @@ export function showDriverProfile(driver, standings, raceSessions) {
         return canOpen
           ? `<button type="button" class="pm-team-link-chip" data-open-team="${t.team_name}" style="--chip-col:${tc};">${t.team_name}</button>`
           : `<span style="color:${tc};font-weight:700;">${t.team_name}</span>`;
-      }).join(' <span style="color:var(--text-muted);font-size:0.72rem;">→</span> ')
+      }).join(' <span style="color:var(--text-muted);font-size:0.74rem;">→</span> ')
     : (linkedConstructor
         ? `<button type="button" class="pm-team-link-chip" data-open-team="${driver.team_name}" style="--chip-col:${teamColor};" title="Open ${driver.team_name} Constructor Profile">
             <span class="pm-team-dot" style="background:${teamColor};"></span>
             <span>${driver.team_name}</span>
-            <i class="fa-solid fa-chevron-right" style="font-size:0.58rem;opacity:0.7;"></i>
+            <i class="fa-solid fa-chevron-right" style="font-size:0.74rem;opacity:0.7;"></i>
           </button>`
-        : `<span style="color:${teamColor};font-weight:700;text-transform:uppercase;font-size:0.8rem;">${driver.team_name}</span>`);
+        : `<span style="color:${teamColor};font-weight:700;font-size:0.8rem;">${driver.team_name}</span>`);
 
   // Tab navigation
   const tabSelectorHtml = `
@@ -1204,7 +1206,7 @@ export function showDriverProfile(driver, standings, raceSessions) {
             <div class="dm-stat-label">SQ3 Rate</div>
           </div>
           <div class="dm-stat-tile">
-            <div class="dm-stat-value">${avgSprintQuali}${bestSprintQuali !== '—' ? ` <span style="font-size:0.68rem;color:var(--text-muted);">(P${bestSprintQuali})</span>` : ''}</div>
+            <div class="dm-stat-value">${avgSprintQuali}${bestSprintQuali !== '—' ? ` <span style="font-size:0.74rem;color:var(--text-muted);">(P${bestSprintQuali})</span>` : ''}</div>
             <div class="dm-stat-label">Avg Grid (Best)</div>
           </div>
         </div>
@@ -1273,7 +1275,7 @@ export function showDriverProfile(driver, standings, raceSessions) {
       ${flagBgUrl ? `<img class="dm-header-flag-bg" src="${flagBgUrl}" alt="" aria-hidden="true">` : ''}
       <div class="pm-avatar-wrap">
         <img class="dm-headshot" src="${driver.headshot_url || ''}" alt="${driver.name_acronym}"
-             onerror="this.style.display='none'" style="border-color:${teamColor}">
+             data-img-error="hide" style="border-color:${teamColor}">
         <span class="pm-avatar-rank ${rankBadgeClass}" style="${champPos > 3 ? `border-color:${teamColor};color:${teamColor};` : ''}">P${champPos}</span>
       </div>
       <div class="dm-header-info">

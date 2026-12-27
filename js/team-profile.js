@@ -82,7 +82,7 @@ export function showTeamProfile(team, standings) {
   };
 
   // ── World Champion GP Clinch Banner ──
-  const clinchInfo = standings.constructorClinchMeeting && standings.constructorClinchMeeting.team_name === team.team_name
+  const clinchInfo = standings.hasConstructorsTitle && standings.constructorClinchMeeting && standings.constructorClinchMeeting.team_name === team.team_name
     ? standings.constructorClinchMeeting
     : null;
 
@@ -90,11 +90,13 @@ export function showTeamProfile(team, standings) {
   if (clinchInfo) {
     championBannerHtml = `
       <div class="dm-champ-banner" style="background:linear-gradient(135deg, rgba(255, 215, 0, 0.14), rgba(255, 215, 0, 0.03)); border: 1px solid rgba(255, 215, 0, 0.38); border-radius: var(--radius-md); padding: var(--space-md); text-align: center; margin-bottom: var(--space-md); box-shadow: 0 0 18px rgba(255, 215, 0, 0.14);">
-        <div style="font-family:'Outfit',sans-serif; font-weight:800; font-size:1.05rem; color:#ffd700; display:flex; align-items:center; justify-content:center; gap:8px;">
+        <div style="font-family:'Archivo',sans-serif; font-weight:800; font-size:1.05rem; color:#ffd700; display:flex; align-items:center; justify-content:center; gap:8px;">
           <i class="fa-solid fa-trophy"></i> ${standings.year} WORLD CONSTRUCTOR CHAMPION
         </div>
         <div style="font-size:0.76rem; color:var(--text-secondary); margin-top:4px; line-height:1.4;">
-          Secured the World Constructors' Championship at the <strong style="color:var(--text-primary);">${clinchInfo.circuit_short_name} Grand Prix</strong> (Round ${clinchInfo.round}).
+          ${clinchInfo.official
+            ? `Won the title on the official points count of ${team.points}.`
+            : `Secured the World Constructors' Championship at the <strong style="color:var(--text-primary);">${clinchInfo.circuit_short_name} Grand Prix</strong> (Round ${clinchInfo.round}).`}
         </div>
       </div>
     `;
@@ -366,7 +368,7 @@ export function showTeamProfile(team, standings) {
             </div>
           </div>
           <div class="champ-outlook-pts-box">
-            <div class="champ-outlook-pts-ceil">${team.points} <span style="color:var(--text-muted);font-weight:500;">→</span> <strong>${maxPossiblePts}</strong> <span style="font-size:0.72rem;color:var(--text-muted);">pts max</span></div>
+            <div class="champ-outlook-pts-ceil">${team.points} <span style="color:var(--text-muted);font-weight:500;">→</span> <strong>${maxPossiblePts}</strong> <span style="font-size:0.74rem;color:var(--text-muted);">pts max</span></div>
             <div class="champ-outlook-pts-meta">${evParts.join(' + ')} left · +${maxRemConstPts} max (${ruleNotes.join(' · ')})</div>
           </div>
         </div>
@@ -490,16 +492,16 @@ export function showTeamProfile(team, standings) {
           const flagImg = getDriverFlagImg(d.name_acronym, 'width:15px;border-radius:2px;');
           return `
             <div class="pm-roster-card" data-open-driver="${d.name_acronym}" role="button" tabindex="0" title="Click to open ${d.full_name || d.name_acronym} profile">
-              <img src="${d.headshot_url || ''}" alt="${d.name_acronym}" class="pm-roster-avatar" style="border-color:${teamColor};" onerror="this.style.display='none'">
+              <img src="${d.headshot_url || ''}" alt="${d.name_acronym}" class="pm-roster-avatar" style="border-color:${teamColor};" data-img-error="hide">
               <div style="flex:1;min-width:0;">
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-                  <div style="display:flex;align-items:center;gap:6px;font-family:'Outfit',sans-serif;font-weight:800;font-size:0.96rem;color:var(--text-primary);">
+                  <div style="display:flex;align-items:center;gap:6px;font-family:'Archivo',sans-serif;font-weight:800;font-size:0.96rem;color:var(--text-primary);">
                     <span>${d.full_name || d.name_acronym}</span>
                     ${flagImg}
                   </div>
                   <div style="display:flex;align-items:center;gap:6px;">
                     <span class="dm-stint-pill">${d.teamGpCount} GP${d.teamGpCount !== 1 ? 's' : ''}${d.teamSprintCount > 0 ? ` · ${d.teamSprintCount} Spr` : ''}</span>
-                    <i class="fa-solid fa-chevron-right" style="font-size:0.7rem;color:var(--text-muted);"></i>
+                    <i class="fa-solid fa-chevron-right" style="font-size:0.74rem;color:var(--text-muted);"></i>
                   </div>
                 </div>
                 <div class="pm-roster-stats-row">
@@ -514,7 +516,7 @@ export function showTeamProfile(team, standings) {
                   <div style="flex:1;height:6px;background:var(--bg-tertiary);border-radius:3px;overflow:hidden;">
                     <div style="height:100%;width:${pct}%;background:${teamColor};border-radius:3px;opacity:${idx === 0 ? 1 : (idx === 1 ? 0.65 : 0.45)};"></div>
                   </div>
-                  <span style="font-family:'JetBrains Mono',monospace;font-size:0.72rem;color:var(--text-secondary);font-weight:700;">${pct}%</span>
+                  <span style="font-family:'Archivo', sans-serif;font-size:0.74rem;color:var(--text-secondary);font-weight:700;">${pct}%</span>
                 </div>
               </div>
             </div>
@@ -604,7 +606,7 @@ export function showTeamProfile(team, standings) {
           <div class="dm-duel-card" style="margin-bottom:var(--space-md);">
             <div class="dm-duel-header">
               <button type="button" class="dm-duel-driver pm-clickable-driver" data-open-driver="${d1.name_acronym}">
-                <img src="${d1.headshot_url || ''}" alt="${d1.name_acronym}" class="dm-duel-img" style="border-color:${teamColor};" onerror="this.style.display='none'">
+                <img src="${d1.headshot_url || ''}" alt="${d1.name_acronym}" class="dm-duel-img" style="border-color:${teamColor};" data-img-error="hide">
                 <div class="dm-duel-name" style="color:${teamColor};">${d1.name_acronym}</div>
               </button>
               <div style="display:flex;flex-direction:column;align-items:center;gap:4px;">
@@ -612,7 +614,7 @@ export function showTeamProfile(team, standings) {
                 <span class="dm-stint-pill">${sharedGPs} Shared GP${sharedGPs !== 1 ? 's' : ''}</span>
               </div>
               <button type="button" class="dm-duel-driver pm-clickable-driver" data-open-driver="${d2.name_acronym}">
-                <img src="${d2.headshot_url || ''}" alt="${d2.name_acronym}" class="dm-duel-img" style="border-color:#94a3b8;" onerror="this.style.display='none'">
+                <img src="${d2.headshot_url || ''}" alt="${d2.name_acronym}" class="dm-duel-img" style="border-color:#94a3b8;" data-img-error="hide">
                 <div class="dm-duel-name" style="color:var(--text-primary);">${d2.name_acronym}</div>
               </button>
             </div>
@@ -632,7 +634,7 @@ export function showTeamProfile(team, standings) {
                       <span class="dm-tm-val" style="color:${lWin ? teamColor : 'var(--text-secondary)'};font-weight:${lWin ? '800' : '600'};">${row.v1}</span>
                     </div>
                     <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;">
-                      <div style="font-size:0.68rem;text-transform:uppercase;letter-spacing:0.06em;color:var(--text-muted);text-align:center;font-weight:700;">${row.label}</div>
+                      <div style="font-size:0.74rem;color:var(--text-muted);text-align:center;font-weight:700;">${row.label}</div>
                       <div class="dm-tm-bar">
                         <div class="dm-tm-bar-left" style="width:${pct1}%;background:${teamColor};"></div>
                         <div class="dm-tm-bar-right" style="width:${100 - pct1}%;background:#64748b;opacity:0.55;"></div>
@@ -755,7 +757,7 @@ export function showTeamProfile(team, standings) {
               : 'pm-pos-out';
     return `
       <span style="display:inline-flex;align-items:center;gap:5px;">
-        <span style="font-size:0.7rem;font-weight:700;color:var(--text-secondary);">${entry.driver.name_acronym}</span>
+        <span style="font-size:0.74rem;font-weight:700;color:var(--text-secondary);">${entry.driver.name_acronym}</span>
         <span class="pm-pos-pill ${cls}">${posTxt}</span>
       </span>
     `;
@@ -772,7 +774,7 @@ export function showTeamProfile(team, standings) {
         <td>
           <span style="font-weight:700;color:var(--text-primary);">${w.circuit}</span>
           ${isBest ? ' <span class="pm-mini-gold-tag" title="Best Scoring Weekend">★ Best</span>' : ''}
-          ${w.hasFL ? ' <i class="fa-solid fa-bolt" style="color:#c084fc;font-size:0.65rem;" title="Fastest Lap"></i>' : ''}
+          ${w.hasFL ? ' <i class="fa-solid fa-bolt" style="color:#c084fc;font-size:0.74rem;" title="Fastest Lap"></i>' : ''}
         </td>
         <td><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">${carsHtml}</div></td>
         ${hasTeamSprints ? `<td class="pm-td-mono" style="text-align:right;color:${w.spPts > 0 ? '#38bdf8' : 'var(--text-muted)'};">${w.hasSprintSession ? (w.spPts > 0 ? `+${w.spPts}` : '0') : '·'}</td>` : ''}
@@ -927,7 +929,7 @@ export function showTeamProfile(team, standings) {
         <span class="pm-avatar-rank ${rankBadgeClass}" style="${teamPos > 3 ? `border-color:${teamColor};color:${teamColor};` : ''}">P${teamPos}</span>
       </div>
       <div class="dm-header-info">
-        <div style="font-size:0.7rem;text-transform:uppercase;letter-spacing:0.08em;color:var(--text-muted);font-weight:700;">
+        <div style="font-size:0.74rem;color:var(--text-muted);font-weight:700;">
           Formula 1 Constructor · ${completedWeekends} GP${completedWeekends !== 1 ? 's' : ''} Entered
         </div>
         <div class="dm-driver-name" style="color:var(--text-primary);margin-top:2px;">${team.team_name}</div>
@@ -935,7 +937,7 @@ export function showTeamProfile(team, standings) {
           ${teamDrivers.slice(0, 4).map(d => `
             <button type="button" class="pm-team-link-chip" data-open-driver="${d.name_acronym}" style="--chip-col:${teamColor};" title="Open ${d.full_name || d.name_acronym}">
               <span>${d.name_acronym}</span>
-              <span style="opacity:0.7;font-family:'JetBrains Mono',monospace;font-size:0.66rem;">${d.teamPoints}p</span>
+              <span style="opacity:0.7;font-family:'Archivo', sans-serif;font-size:0.74rem;">${d.teamPoints}p</span>
             </button>
           `).join('')}
           <button type="button" class="modal-fav-pin-btn ${isPinnedTeam ? 'active' : ''}" id="tm-fav-pin-btn">

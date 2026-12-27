@@ -4,8 +4,8 @@
   "description": "Your premium Formula 1 fan dashboard. Real-time telemetry, standings, race analytics, calendar, and driver head-to-heads.",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#0f0f1a",
-  "theme_color": "#0f0f1a",
+  "background_color": "#1a1c20",
+  "theme_color": "#1a1c20",
   "orientation": "portrait-primary",
   "categories": ["sports", "utilities"],
   "icons": [

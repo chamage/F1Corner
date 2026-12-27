@@ -8,7 +8,7 @@
 //  - In-flight request deduplication
 // =============================================
 
-import { getDriverHeadshot, DRIVER_NATIONALITY } from './utils.js';
+import { getDriverHeadshot, DRIVER_NATIONALITY, cleanExternalData } from './utils.js';
 import { dbGet, dbSet, dbClear, dbGetAllKeys, dbGetAllEntries, dbDelete, dbGetCount } from './db.js';
 
 const NATIONALITY_TO_COUNTRY = {
@@ -56,7 +56,7 @@ const NATIONALITY_TO_COUNTRY = {
   'moroccan': { country: 'Morocco', code: 'ma' }
 };
 
-function translateNationalityToCountry(nationality) {
+export function translateNationalityToCountry(nationality) {
   if (!nationality) return null;
   const clean = nationality.trim().toLowerCase();
   return NATIONALITY_TO_COUNTRY[clean] || null;
@@ -303,6 +303,38 @@ async function fetchHistoricalPaginated(baseEndpoint) {
     });
   }
   return allRaces;
+}
+
+/**
+ * Official end-of-season tables for historical seasons.
+ * Needed because adding up race points is wrong for many of them: until 1990 only a
+ * driver's best N results counted, and some results were later struck from the standings.
+ * Returns null when unavailable so callers can fall back to the computed totals.
+ */
+export async function getOfficialStandings(year) {
+  const y = parseInt(year, 10);
+  if (!(y <= 2022)) return null;
+  const read = async (endpoint) => {
+    const json = await fetchAPI_Direct(`https://api.jolpi.ca/ergast/f1/${y}/${endpoint}.json?limit=100`);
+    return json?.MRData?.StandingsTable?.StandingsLists?.[0] || null;
+  };
+  const row = (r) => ({
+    position: parseInt(r.position, 10) || null,
+    points: parseFloat(r.points) || 0
+  });
+  const [driverList, constructorList] = await Promise.all([
+    read('driverStandings'),
+    y >= 1958 ? read('constructorStandings') : Promise.resolve(null)
+  ]);
+  if (!driverList?.DriverStandings?.length) return null;
+  return {
+    drivers: driverList.DriverStandings.map(r => ({
+      full_name: `${r.Driver.givenName} ${r.Driver.familyName}`, ...row(r)
+    })),
+    constructors: (constructorList?.ConstructorStandings || []).map(r => ({
+      team_name: r.Constructor.name, ...row(r)
+    }))
+  };
 }
 
 async function loadHistoricalSeason(year) {
@@ -581,7 +613,7 @@ async function loadHistoricalSeason(year) {
           status = 'DNS';
         } else if (ergastStatus.includes('Disqualified')) {
           status = 'DSQ';
-        } else if (!ergastStatus.includes('Finished') && !/^\+\d/.test(ergastStatus)) {
+        } else if (!ergastStatus.includes('Finished') && !/^\+\d|^Lapped/.test(ergastStatus)) {
           status = 'DNF';
         }
 
@@ -669,7 +701,7 @@ async function loadHistoricalSeason(year) {
           status = 'DNS';
         } else if (ergastStatus.includes('Disqualified')) {
           status = 'DSQ';
-        } else if (!ergastStatus.includes('Finished') && !/^\+\d/.test(ergastStatus)) {
+        } else if (!ergastStatus.includes('Finished') && !/^\+\d|^Lapped/.test(ergastStatus)) {
           status = 'DNF';
         }
 
@@ -882,7 +914,7 @@ function getTTL(url) {
 
   // Past race laps/positions/stints/pit/overtakes (session_key is a number)
   // These are immutable once the session is over, EXCEPT if they ended less than 24 hours ago
-  if (/\/(laps|position|stints|pit|overtakes|intervals|race_control|weather|session_result|starting_grid)\?/.test(url) &&
+  if (/\/(laps|position|stints|pit|overtakes|intervals|race_control|weather|session_result|starting_grid|car_data|location)\?/.test(url) &&
       /(session_key|meeting_key)=(\d+)/.test(url)) {
     const keyMatch = url.match(/session_key=(\d+)/);
     if (keyMatch) {
@@ -1092,7 +1124,7 @@ async function fetchAPI(endpoint, params = {}) {
               throw new Error(`API ${response.status} ${response.statusText}`);
             }
 
-            const data = await response.json();
+            const data = cleanExternalData(await response.json());
 
             // OpenF1 endpoints always return JSON Arrays. If OpenF1 returns an error/lock object
             // (e.g. { detail: "Access restricted during live session" }), trigger lockout & fallback!
@@ -1272,11 +1304,66 @@ async function synthesizeSessionsFromCompiledSeason(params = {}) {
   }
 }
 
+// ── Prepared season files ──
+// A scheduled GitHub Action (scripts/build-data.mjs) stores each 2023+ season as one JSON
+// file, so visitors don't have to collect ~190 rate-limited responses themselves.
+// If a file is missing or too old, everything below falls back to the live API.
+const SNAPSHOT_MAX_AGE = 8 * 24 * 60 * 60 * 1000; // only matters while the season is still running
+const snapshots = new Map(); // year -> Promise<snapshot | null>
+
+export function getSnapshot(year) {
+  const y = parseInt(year, 10);
+  if (!(y >= 2023) || typeof location === 'undefined') return Promise.resolve(null);
+  if (!snapshots.has(y)) {
+    snapshots.set(y, (async () => {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 10000);
+      try {
+        const response = await fetch(`./data/season-${y}.json`, { signal: controller.signal });
+        if (!response.ok) return null;
+        const data = cleanExternalData(await response.json());
+        return data?.season?.races?.length && data.meetings?.length && data.sessions?.length ? data : null;
+      } catch {
+        return null;
+      } finally {
+        clearTimeout(timeout);
+      }
+    })());
+  }
+  return snapshots.get(y);
+}
+
+/** The calendar inside a file is trusted if the season is over or the file is recent. */
+async function getSnapshotCalendar(year) {
+  const snap = await getSnapshot(year);
+  if (!snap) return null;
+  return snap.finished || Date.now() - snap.generatedAt < SNAPSHOT_MAX_AGE ? snap : null;
+}
+
+async function getSnapshotSessions(params) {
+  let snap = null;
+  if (params.year) {
+    snap = await getSnapshotCalendar(params.year);
+  } else if (params.meeting_key) {
+    for (const [year, pending] of snapshots) {
+      const candidate = await pending;
+      if (candidate?.sessions.some(s => String(s.meeting_key) === String(params.meeting_key))) {
+        snap = await getSnapshotCalendar(year);
+        break;
+      }
+    }
+  }
+  if (!snap) return null;
+  return snap.sessions.filter(s => Object.entries(params).every(([k, v]) => v == null || String(s[k]) === String(v)));
+}
+
 export async function getMeetings(year) {
   if (parseInt(year) <= 2022) {
     const data = await loadHistoricalSeason(parseInt(year));
     return data.meetings;
   }
+  const snapshot = await getSnapshotCalendar(year);
+  if (snapshot) return snapshot.meetings;
   const meetings = await fetchAPI('/meetings', { year });
   if (Array.isArray(meetings) && meetings.length > 0) {
     return meetings;
@@ -1300,7 +1387,7 @@ export async function getSessions(params = {}) {
       sessionsData = await fetchAPI('/sessions', params);
     }
   } else {
-    sessionsData = await fetchAPI('/sessions', params);
+    sessionsData = await getSnapshotSessions(params) || await fetchAPI('/sessions', params);
   }
 
   if ((!Array.isArray(sessionsData) || sessionsData.length === 0) && (!year || year > 2022)) {
@@ -1374,6 +1461,90 @@ export async function getPits(params = {}) {
     if (parseInt(y) <= 2022) return [];
   }
   return fetchAPI('/pit', params);
+}
+
+// ── Car readings for one lap (2023+) ──
+// A whole session is hundreds of thousands of rows, so always ask for a short time range.
+function lapRangeUrl(endpoint, sessionKey, driverNumber, from, to) {
+  const at = (d) => d.toISOString().replace('Z', '');
+  return `${API_BASE}/${endpoint}?session_key=${sessionKey}&driver_number=${driverNumber}&date>=${at(from)}&date<=${at(to)}`;
+}
+
+export function getCarData(sessionKey, driverNumber, from, to) {
+  return fetchAPI(lapRangeUrl('car_data', sessionKey, driverNumber, from, to));
+}
+
+export function getCarLocation(sessionKey, driverNumber, from, to) {
+  return fetchAPI(lapRangeUrl('location', sessionKey, driverNumber, from, to));
+}
+
+// ── Lap times and pit stops for older seasons (Jolpica) ──
+
+/** What exists for an older session: lap times since 1996, pit stops since 2011, races only. */
+export function getHistoricalDetail(sessionKey) {
+  const m = /^(\d{4})_(\d+)_(\w+)$/.exec(String(sessionKey));
+  if (!m || Number(m[1]) > 2022) return null; // 2023+ comes from OpenF1
+  const isRace = m[3] === 'race';
+  return { year: Number(m[1]), round: Number(m[2]), laps: isRace && Number(m[1]) >= 1996, pits: isRace && Number(m[1]) >= 2011 };
+}
+
+async function readHistoricalRows(url, readRace, onProgress) {
+  const rows = [];
+  let total = null;
+  for (let offset = 0; total === null || offset < total; offset += 100) {
+    const page = await fetchAPI(`${url}?limit=100&offset=${offset}`);
+    if (!page?.MRData) throw new Error('Older race data could not be loaded');
+    total = parseInt(page.MRData.total, 10) || 0;
+    for (const race of page.MRData.RaceTable?.Races || []) rows.push(...readRace(race));
+    onProgress?.(Math.min(offset + 100, total), total);
+  }
+  return rows;
+}
+
+/** Laps and pit stops name drivers by id, everything else here by car number. */
+async function getHistoricalDriverNumbers(year, round) {
+  const page = await fetchAPI(`https://api.jolpi.ca/ergast/f1/${year}/${round}/results.json?limit=100`);
+  const results = page?.MRData?.RaceTable?.Races?.[0]?.Results;
+  if (!results?.length) throw new Error('Older race results could not be loaded');
+  return new Map(results.map(r => [r.Driver.driverId, parseInt(r.number, 10)]));
+}
+
+export async function getHistoricalPits(sessionKey) {
+  const info = getHistoricalDetail(sessionKey);
+  if (!info?.pits) return [];
+  const numbers = await getHistoricalDriverNumbers(info.year, info.round);
+  const rows = await readHistoricalRows(`https://api.jolpi.ca/ergast/f1/${info.year}/${info.round}/pitstops.json`, r => r.PitStops || []);
+  return rows
+    .filter(p => numbers.has(p.driverId))
+    .map(p => ({
+      driver_number: numbers.get(p.driverId),
+      lap_number: parseInt(p.lap, 10),
+      lane_duration: parseTimeStringToSeconds(p.duration)
+    }));
+}
+
+export async function getHistoricalLaps(sessionKey, onProgress) {
+  const info = getHistoricalDetail(sessionKey);
+  if (!info?.laps) return [];
+  const numbers = await getHistoricalDriverNumbers(info.year, info.round);
+  const pits = await getHistoricalPits(sessionKey).catch(() => []);
+  const outLaps = new Set(pits.map(p => `${p.driver_number}_${p.lap_number + 1}`));
+  return readHistoricalRows(
+    `https://api.jolpi.ca/ergast/f1/${info.year}/${info.round}/laps.json`,
+    race => (race.Laps || []).flatMap(lap => (lap.Timings || [])
+      .filter(t => numbers.has(t.driverId))
+      .map(t => {
+        const dn = numbers.get(t.driverId), n = parseInt(lap.number, 10);
+        return {
+          driver_number: dn,
+          lap_number: n,
+          lap_duration: parseTimeStringToSeconds(t.time),
+          position: parseInt(t.position, 10) || null,
+          is_pit_out_lap: outLaps.has(`${dn}_${n}`)
+        };
+      })),
+    onProgress
+  );
 }
 
 export async function getOvertakes(params = {}) {
@@ -2106,7 +2277,10 @@ export async function getSessionDrivers(sessionKey) {
   }
   const promise = (async () => {
     const raw = await getDrivers({ session_key: sessionKey });
-    return safeEnrichDrivers(raw, sessionKey);
+    const enriched = await safeEnrichDrivers(raw, sessionKey);
+    // Don't remember an empty answer (offline / live lockout), so the next call can retry
+    if (!enriched || enriched.length === 0) enrichedSessionDriversCache.delete(cacheKey);
+    return enriched;
   })();
   enrichedSessionDriversCache.set(cacheKey, promise);
   promise.catch(() => enrichedSessionDriversCache.delete(cacheKey));
@@ -2266,6 +2440,8 @@ export async function clearCache() {
   memCache.clear();
   jolpiWeekendCache.clear();
   enrichedSessionDriversCache.clear();
+  historicalSeasons.clear();
+  snapshots.clear();
   try {
     await dbClear('api_cache');
     await dbClear('historical_seasons');
@@ -2283,12 +2459,14 @@ export async function clearSingleSeasonAPICache(year) {
   memCache.clear();
   jolpiWeekendCache.clear();
   enrichedSessionDriversCache.clear();
+  historicalSeasons.delete(Number(year));
+  snapshots.delete(Number(year));
   try {
     const keys = await dbGetAllKeys('api_cache');
     let clearedCount = 0;
     const deletePromises = [];
     for (const key of keys) {
-      if (typeof key === 'string' && (key.includes(`year=${year}`) || key.includes(`year%3D${year}`) || key.includes(`/${year}/`))) {
+      if (typeof key === 'string' && (key.includes(`year=${year}`) || key.includes(`year%3D${year}`) || key.includes(`/${year}/`) || key.includes(`/${year}.json`))) {
         deletePromises.push(dbDelete('api_cache', key));
         clearedCount++;
       }
@@ -2299,6 +2477,12 @@ export async function clearSingleSeasonAPICache(year) {
   } catch (e) {
     console.error(`[API] Failed to clear single season API cache for ${year}:`, e);
   }
+}
+
+function isKeyForSession(key, sessionKey) {
+  if (key.includes(`session_key=${sessionKey}`)) return true;
+  const old = getHistoricalDetail(sessionKey);
+  return Boolean(old) && key.includes(`/f1/${old.year}/${old.round}/`);
 }
 
 /**
@@ -2312,7 +2496,7 @@ export async function clearSessionsAPICache(sessionKeys) {
   }
   // Clear from in-memory cache
   for (const key of memCache.keys()) {
-    const match = sessionKeys.some(s => key.includes(`session_key=${s}`));
+    const match = sessionKeys.some(s => isKeyForSession(key, s));
     if (match) {
       memCache.delete(key);
     }
@@ -2325,7 +2509,7 @@ export async function clearSessionsAPICache(sessionKeys) {
     const deletePromises = [];
     for (const key of keys) {
       if (typeof key === 'string') {
-        const match = sessionKeys.some(s => key.includes(`session_key=${s}`));
+        const match = sessionKeys.some(s => isKeyForSession(key, s));
         if (match) {
           deletePromises.push(dbDelete('api_cache', key));
           clearedCount++;

@@ -5,8 +5,8 @@
 
 import { getMeetings, getOvertakes } from './api.js';
 import { getSeasonData, computeStandingsFromSeason } from './season-data.js';
-import { isPast, isThisWeek, formatDateRange, formatLapTime, getTeamColor, $ } from './utils.js';
-import { drawLineChart } from './charts.js';
+import { cleanExternalData, isPast, isThisWeek, formatDateRange, formatLapTime, getTeamColor, $ } from './utils.js';
+import { drawLineChart, withTeammateDashes } from './charts.js';
 import { showFutureRaceSchedule } from './race-detail.js';
 import { showDriverProfile } from './driver-profile.js';
 import { showTeamProfile } from './team-profile.js';
@@ -18,6 +18,7 @@ let dashboardCountdownInterval = null;
 let quickLinksWired = false;
 let favoritesListenerWired = false;
 let lastDashboardRenderCtx = null;
+let dashboardLoadId = 0;
 
 function renderCommandFavorites(ctx) {
   const strip = document.getElementById('cmd-favorites-strip');
@@ -34,10 +35,10 @@ function renderCommandFavorites(ctx) {
       <div class="cmd-fav-prompt">
         <div class="cmd-fav-prompt-left">
           <span class="cmd-fav-prompt-icon"><i class="fa-regular fa-star"></i></span>
-          <span><strong>Personalize PitCorner:</strong> Pin your Favorite Driver &amp; Constructor for live spotlight telemetry across all tabs.</span>
+          <span>Follow a driver and team to see them highlighted everywhere.</span>
         </div>
         <button type="button" class="cmd-fav-manage-btn" id="cmd-open-fav-picker">
-          <i class="fa-solid fa-thumbtack"></i> Pin Favorites
+          <i class="fa-regular fa-star"></i> Choose favorites
         </button>
       </div>
     `;
@@ -54,7 +55,7 @@ function renderCommandFavorites(ctx) {
       const pos = dIdx + 1;
       const leaderPts = standings.drivers[0]?.points || 0;
       const color = getTeamColor(d.team_colour);
-      const gapStr = pos === 1 ? 'Championship Leader' : formatPointsDiff(leaderPts, d.points);
+      const gapStr = pos === 1 ? 'Leading' : formatPointsDiff(leaderPts, d.points);
 
       let lastResText = 'No GP yet';
       if (lastCompiledRace && lastCompiledRace.results) {
@@ -68,7 +69,7 @@ function renderCommandFavorites(ctx) {
       }
 
       const avatar = d.headshot_url
-        ? `<img class="cmd-fav-avatar" src="${d.headshot_url}" alt="${d.name_acronym}" loading="lazy" onerror="this.style.display='none'">`
+        ? `<img class="cmd-fav-avatar" src="${d.headshot_url}" alt="${d.name_acronym}" loading="lazy" data-img-error="hide">`
         : `<span class="cmd-driver-monogram" style="border-color:${color};color:${color};">${d.name_acronym}</span>`;
 
       cards.push(`
@@ -76,7 +77,7 @@ function renderCommandFavorites(ctx) {
           <div class="cmd-fav-card-glow" style="background:${color}"></div>
           ${avatar}
           <div class="cmd-fav-card-main">
-            <div class="cmd-fav-tag"><i class="fa-solid fa-star"></i> Favorite Driver</div>
+            <div class="cmd-fav-tag">Your driver</div>
             <div class="cmd-fav-name">${d.full_name} <span class="cmd-fav-team-sub">• ${d.team_name}</span></div>
             <div class="cmd-fav-metrics">
               <span><strong>${d.wins || 0}</strong> Wins</span>
@@ -95,8 +96,8 @@ function renderCommandFavorites(ctx) {
       cards.push(`
         <div class="cmd-fav-card inactive" data-fav-edit="drivers">
           <div class="cmd-fav-card-main">
-            <div class="cmd-fav-tag"><i class="fa-solid fa-star"></i> Favorite Driver</div>
-            <div class="cmd-fav-name">${fav.driver} <span class="cmd-fav-team-sub">not on ${year} grid</span></div>
+            <div class="cmd-fav-tag">Your driver</div>
+            <div class="cmd-fav-name">${cleanExternalData(fav.driver)} <span class="cmd-fav-team-sub">not on ${year} grid</span></div>
           </div>
           <span class="cmd-fav-change-pill">Change</span>
         </div>
@@ -111,7 +112,7 @@ function renderCommandFavorites(ctx) {
       const pos = tIdx + 1;
       const leaderPts = standings.constructors[0]?.points || 0;
       const color = getTeamColor(t.team_colour);
-      const gapStr = pos === 1 ? 'Constructors Leader' : formatPointsDiff(leaderPts, t.points);
+      const gapStr = pos === 1 ? 'Leading' : formatPointsDiff(leaderPts, t.points);
       const driversLine = (t.drivers || []).map(dr => `${dr.name} (${dr.points})`).join(' · ');
 
       cards.push(`
@@ -121,7 +122,7 @@ function renderCommandFavorites(ctx) {
             <i class="fa-solid fa-shield-halved"></i>
           </span>
           <div class="cmd-fav-card-main">
-            <div class="cmd-fav-tag"><i class="fa-solid fa-star"></i> Favorite Team</div>
+            <div class="cmd-fav-tag">Your team</div>
             <div class="cmd-fav-name">${t.team_name}</div>
             <div class="cmd-fav-metrics">
               <span><strong>${t.wins || 0}</strong> Wins</span>
@@ -139,8 +140,8 @@ function renderCommandFavorites(ctx) {
       cards.push(`
         <div class="cmd-fav-card inactive" data-fav-edit="teams">
           <div class="cmd-fav-card-main">
-            <div class="cmd-fav-tag"><i class="fa-solid fa-star"></i> Favorite Team</div>
-            <div class="cmd-fav-name">${fav.team} <span class="cmd-fav-team-sub">not in ${year} constructors</span></div>
+            <div class="cmd-fav-tag">Your team</div>
+            <div class="cmd-fav-name">${cleanExternalData(fav.team)} <span class="cmd-fav-team-sub">not in ${year} constructors</span></div>
           </div>
           <span class="cmd-fav-change-pill">Change</span>
         </div>
@@ -203,7 +204,7 @@ function wireCommandQuickLinks() {
 
 function formatPointsDiff(leaderPts, pts) {
   const diff = Math.round(((leaderPts - pts) + Number.EPSILON) * 100) / 100;
-  return diff === 0 ? 'Equal' : `-${diff} pts`;
+  return diff === 0 ? 'Level' : `−${diff}`;
 }
 
 function getPosDeltaBadge(change) {
@@ -215,13 +216,33 @@ function getPosDeltaBadge(change) {
   return `<span class="cmd-pos-delta down" title="Down ${abs} since previous round"><i class="fa-solid fa-caret-down"></i>${abs}</span>`;
 }
 
+/** Black or white text, whichever is easier to read on a team colour. */
+function textOn(hex) {
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) || 0);
+  return (r * 299 + g * 587 + b * 114) / 1000 > 125 ? '#101113' : '#ffffff';
+}
+
+/** One line of the timing tower. */
+function towerRow({ attr, pos, color, name, sub, isFav, change, isChampion, gap, points }) {
+  return `
+    <button type="button" class="cmd-leader-row tower-row${isFav ? ' is-fav' : ''}" ${attr} title="Open ${name}">
+      <span class="tower-pos" style="background:${color};color:${textOn(color)}">${pos}</span>
+      <span class="tower-name"><strong>${name}</strong><small>${sub}</small></span>
+      ${isFav ? '<i class="fa-solid fa-star tower-star" title="Your favorite"></i>' : ''}
+      ${getPosDeltaBadge(change)}
+      <span class="tower-gap">${isChampion ? '<i class="fa-solid fa-trophy"></i> Champion' : gap}</span>
+      <span class="tower-pts">${points}</span>
+    </button>
+  `;
+}
+
 function renderCommandStandings(standings, year) {
   const wdcEl = document.getElementById('cmd-wdc-list');
   const wccEl = document.getElementById('cmd-wcc-list');
 
-  // 1. Drivers Top 3
+  // 1. Drivers Top 5
   if (wdcEl) {
-    const topDrivers = (standings.drivers || []).slice(0, 3);
+    const topDrivers = (standings.drivers || []).slice(0, 10);
     if (topDrivers.length === 0) {
       wdcEl.innerHTML = `
         <div class="cmd-empty-state">
@@ -231,39 +252,18 @@ function renderCommandStandings(standings, year) {
       `;
     } else {
       const leaderPts = topDrivers[0].points || 0;
-      wdcEl.innerHTML = topDrivers.map((d, idx) => {
-        const pos = idx + 1;
-        const teamColor = getTeamColor(d.team_colour);
-        const isChamp = idx === 0 && (standings.isFinished || standings.driverClinched);
-        const gapHtml = idx === 0
-          ? (isChamp ? '<span class="cmd-gap-pill champ"><i class="fa-solid fa-crown"></i> Champion</span>' : '<span class="cmd-gap-pill leader">Leader</span>')
-          : `<span class="cmd-gap-pill">${formatPointsDiff(leaderPts, d.points)}</span>`;
-
-        const avatarHtml = d.headshot_url
-          ? `<img class="cmd-driver-avatar" src="${d.headshot_url}" alt="${d.name_acronym}" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='inline-flex';"><span class="cmd-driver-monogram" style="display:none;border-color:${teamColor};color:${teamColor};">${d.name_acronym}</span>`
-          : `<span class="cmd-driver-monogram" style="border-color:${teamColor};color:${teamColor};">${d.name_acronym}</span>`;
-
-        const isFavD = isFavoriteDriver(d.name_acronym) || isFavoriteTeam(d.team_name);
-        const favStarD = isFavoriteDriver(d.name_acronym) ? ' <i class="fa-solid fa-star fav-inline-star" title="Pinned Favorite Driver"></i>' : '';
-        return `
-          <button type="button" class="cmd-leader-row ${isFavD ? 'fav-pinned-bento-row' : ''}" data-driver="${d.name_acronym}" title="Inspect ${d.full_name} season telemetry">
-            <div class="cmd-leader-rank-wrap">
-              <span class="cmd-leader-rank p${pos}">${pos}</span>
-              ${getPosDeltaBadge(d.positionChange)}
-            </div>
-            <span class="cmd-team-bar" style="background:${teamColor};"></span>
-            ${avatarHtml}
-            <div class="cmd-leader-info">
-              <div class="cmd-leader-name">${d.full_name}${favStarD}</div>
-              <div class="cmd-leader-sub">${d.team_name || 'Formula 1'} • ${d.wins || 0}W ${d.podiums || 0}P</div>
-            </div>
-            <div class="cmd-leader-pts-col">
-              <div class="cmd-leader-pts">${d.points}<span> pts</span></div>
-              ${gapHtml}
-            </div>
-          </button>
-        `;
-      }).join('');
+      wdcEl.innerHTML = topDrivers.map((d, idx) => towerRow({
+        attr: `data-driver="${d.name_acronym}"`,
+        pos: idx + 1,
+        color: getTeamColor(d.team_colour),
+        name: d.full_name || d.name_acronym,
+        sub: d.team_name || '',
+        isFav: isFavoriteDriver(d.name_acronym),
+        change: d.positionChange,
+        isChampion: idx === 0 && (standings.isFinished || standings.driverClinched),
+        gap: idx === 0 ? '' : formatPointsDiff(leaderPts, d.points),
+        points: d.points
+      })).join('');
 
       wdcEl.querySelectorAll('.cmd-leader-row[data-driver]').forEach(btn => {
         btn.addEventListener('click', () => {
@@ -277,9 +277,9 @@ function renderCommandStandings(standings, year) {
     }
   }
 
-  // 2. Constructors Top 3
+  // 2. Constructors Top 5
   if (wccEl) {
-    const topTeams = (standings.constructors || []).slice(0, 3);
+    const topTeams = standings.hasConstructorsTitle ? (standings.constructors || []).slice(0, 10) : [];
     if (topTeams.length === 0) {
       const pre1958 = Number(year) < 1958;
       wccEl.innerHTML = `
@@ -290,39 +290,18 @@ function renderCommandStandings(standings, year) {
       `;
     } else {
       const leaderPts = topTeams[0].points || 0;
-      wccEl.innerHTML = topTeams.map((t, idx) => {
-        const pos = idx + 1;
-        const teamColor = getTeamColor(t.team_colour);
-        const isChamp = idx === 0 && (standings.isFinished || standings.constructorClinched);
-        const gapHtml = idx === 0
-          ? (isChamp ? '<span class="cmd-gap-pill champ"><i class="fa-solid fa-trophy"></i> Champion</span>' : '<span class="cmd-gap-pill leader">Leader</span>')
-          : `<span class="cmd-gap-pill">${formatPointsDiff(leaderPts, t.points)}</span>`;
-
-        const driverCodes = (t.drivers || []).map(dr => dr.name).join(' · ');
-
-        const isFavT = isFavoriteTeam(t.team_name);
-        const favStarT = isFavT ? ' <i class="fa-solid fa-star fav-inline-star" title="Pinned Favorite Team"></i>' : '';
-        return `
-          <button type="button" class="cmd-leader-row ${isFavT ? 'fav-pinned-bento-row' : ''}" data-team="${t.team_name}" title="Inspect ${t.team_name} constructor profile">
-            <div class="cmd-leader-rank-wrap">
-              <span class="cmd-leader-rank p${pos}">${pos}</span>
-              ${getPosDeltaBadge(t.positionChange)}
-            </div>
-            <span class="cmd-team-bar" style="background:${teamColor};"></span>
-            <span class="cmd-team-emblem" style="background:${teamColor}1a;border-color:${teamColor}55;color:${teamColor};">
-              <i class="fa-solid fa-car-side"></i>
-            </span>
-            <div class="cmd-leader-info">
-              <div class="cmd-leader-name">${t.team_name}${favStarT}</div>
-              <div class="cmd-leader-sub">${driverCodes ? `${driverCodes} • ` : ''}${t.wins || 0} win${t.wins !== 1 ? 's' : ''}</div>
-            </div>
-            <div class="cmd-leader-pts-col">
-              <div class="cmd-leader-pts">${t.points}<span> pts</span></div>
-              ${gapHtml}
-            </div>
-          </button>
-        `;
-      }).join('');
+      wccEl.innerHTML = topTeams.map((t, idx) => towerRow({
+        attr: `data-team="${t.team_name}"`,
+        pos: idx + 1,
+        color: getTeamColor(t.team_colour),
+        name: t.team_name,
+        sub: (t.drivers || []).slice(0, 3).map(dr => dr.name).join(', '),
+        isFav: isFavoriteTeam(t.team_name),
+        change: t.positionChange,
+        isChampion: idx === 0 && (standings.isFinished || standings.constructorClinched),
+        gap: idx === 0 ? '' : formatPointsDiff(leaderPts, t.points),
+        points: t.points
+      })).join('');
 
       wccEl.querySelectorAll('.cmd-leader-row[data-team]').forEach(btn => {
         btn.addEventListener('click', () => {
@@ -419,15 +398,14 @@ function renderRaceCenter({
       <div class="cmd-race-subcard latest">
         <div class="cmd-subcard-top">
           <div class="cmd-subcard-meta">
-            <span class="cmd-status-tag completed">Round ${roundNum} Result</span>
+            <span class="cmd-status-tag completed">Round ${roundNum} result</span>
             <div class="cmd-gp-title-row">
               ${flagImg}
               <span class="cmd-gp-name">${raceTitle}</span>
             </div>
           </div>
           <button type="button" class="cmd-inline-cta primary" id="cmd-analyze-race-btn">
-            <i class="fa-solid fa-chart-simple"></i>
-            <span>Analyze</span>
+            <i class="ic ic-analysis" aria-hidden="true"></i><span>Race analysis</span>
           </button>
         </div>
         <div class="cmd-podium-list">
@@ -448,8 +426,8 @@ function renderRaceCenter({
       : '';
 
     const statusBadge = isLiveWeekend
-      ? `<span class="cmd-status-tag live"><span class="live-dot"></span> Race Weekend Live</span>`
-      : `<span class="cmd-status-tag upcoming">Next • Round ${nextRound}</span>`;
+      ? `<span class="cmd-status-tag live"><span class="live-dot"></span> Race weekend</span>`
+      : `<span class="cmd-status-tag upcoming">Next, round ${nextRound}</span>`;
 
     const sprintTag = hasSprint
       ? `<span class="cmd-sprint-tag"><i class="fa-solid fa-bolt"></i> Sprint</span>`
@@ -470,8 +448,7 @@ function renderRaceCenter({
             <div class="cmd-gp-loc">${nextUpcoming.circuit_short_name || nextUpcoming.location} • ${formatDateRange(nextUpcoming.date_start, nextUpcoming.date_end)}</div>
           </div>
           <button type="button" class="cmd-inline-cta" id="cmd-schedule-btn">
-            <i class="fa-regular fa-clock"></i>
-            <span>Schedule</span>
+            <i class="ic ic-calendar" aria-hidden="true"></i><span>Session times</span>
           </button>
         </div>
         <div class="cmd-countdown-strip" id="cmd-countdown-strip">
@@ -480,14 +457,27 @@ function renderRaceCenter({
         </div>
       </div>
     `;
+  } else if (standings.isPreliminary) {
+    // Every race is over but results are still downloading: naming a champion now would be wrong
+    const pct = standings.syncTotal > 0 ? Math.round((standings.syncDone / standings.syncTotal) * 100) : 0;
+    html += `
+      <div class="cmd-race-subcard cmd-sync-card" role="status">
+        <div class="cmd-concluded-row">
+          <span class="cmd-status-tag upcoming"><i class="fa-solid fa-satellite-dish"></i> Loading season</span>
+          <span class="cmd-concluded-count">${standings.syncDone} of ${standings.syncTotal} sessions</span>
+        </div>
+        <div class="cmd-sync-bar"><span style="width:${pct}%"></span></div>
+        <div class="cmd-sync-note">Points and positions are partial until every result is in.</div>
+      </div>
+    `;
   } else if (lastCompiledRace) {
     const champDriver = standings.drivers?.[0];
-    const champTeam = standings.constructors?.[0];
+    const champTeam = standings.hasConstructorsTitle ? standings.constructors?.[0] : null;
     html += `
       <div class="cmd-race-subcard concluded">
         <div class="cmd-concluded-row">
-          <span class="cmd-status-tag concluded-tag"><i class="fa-solid fa-flag-checkered"></i> ${year} Season Complete</span>
-          <span class="cmd-concluded-count">${gps.length || standings.totalRounds} Grands Prix</span>
+          <span class="cmd-status-tag concluded-tag">${year} champions</span>
+          <span class="cmd-concluded-count"></span>
         </div>
         ${champDriver ? `
           <div class="cmd-concluded-champs">
@@ -545,7 +535,7 @@ function renderRaceCenter({
 
       if (raceStartMs && raceEndMs && now >= raceStartMs && now <= raceEndMs) {
         labelEl.textContent = 'Grand Prix Status';
-        timerEl.innerHTML = '<span class="cmd-live-now">RACE LIVE NOW</span>';
+        timerEl.innerHTML = '<span class="cmd-live-now">Race on now</span>';
         return;
       }
 
@@ -560,11 +550,11 @@ function renderRaceCenter({
         const s = Math.floor((diff % 60000) / 1000);
         const pad = n => String(n).padStart(2, '0');
 
-        labelEl.textContent = isRaceTarget ? 'Race lights out' : 'Weekend starts';
+        labelEl.textContent = isRaceTarget ? 'Lights out in' : 'Weekend starts in';
         timerEl.textContent = `${d > 0 ? d + 'd ' : ''}${pad(h)}h ${pad(m)}m ${pad(s)}s`;
       } else {
         labelEl.textContent = 'Weekend Status';
-        timerEl.innerHTML = '<span class="cmd-live-now">IN PROGRESS</span>';
+        timerEl.innerHTML = '<span class="cmd-live-now">Under way</span>';
       }
     };
 
@@ -579,26 +569,32 @@ export async function initDashboard(year, forceResetChart = false) {
   const progressFill = $('#progress-fill');
   const progressLabel = $('#progress-completed');
 
+  const loadId = ++dashboardLoadId;
+  // Background refresh of the season already on screen: update in place, no flashing placeholders
+  const isRefresh = lastDashboardRenderCtx?.year === year;
+
   wireCommandQuickLinks();
 
-  if (dashboardCountdownInterval) {
+  if (!isRefresh && dashboardCountdownInterval) {
     clearInterval(dashboardCountdownInterval);
     dashboardCountdownInterval = null;
   }
 
-  heroBadge.textContent = `${year} SEASON`;
+  heroBadge.textContent = `${year} season`;
 
   // Reset stats while loading
-  document.getElementById('stat-races').textContent = '…';
-  document.getElementById('stat-sprints').textContent = '…';
-  document.getElementById('stat-overtakes').textContent = '…';
-  document.getElementById('stat-fastest').textContent = '…';
+  if (!isRefresh) {
+    for (const id of ['stat-races', 'stat-sprints', 'stat-overtakes', 'stat-fastest']) {
+      document.getElementById(id).textContent = '…';
+    }
+  }
 
   try {
     const [meetings, seasonData] = await Promise.all([
       getMeetings(year),
       getSeasonData(year),
     ]);
+    if (loadId !== dashboardLoadId) return; // a newer season was picked while this one loaded
 
     // Filter to actual Grand Prix events that aren't cancelled
     const gps = meetings.filter(m =>
@@ -616,7 +612,8 @@ export async function initDashboard(year, forceResetChart = false) {
     const completedCount = completedRaces.length;
     const progressPct = totalRaces > 0 ? (completedCount / totalRaces) * 100 : 0;
     progressFill.style.width = `${progressPct}%`;
-    progressLabel.textContent = `${completedCount} / ${totalRaces} Races (${Math.round(progressPct)}%)`;
+    progressLabel.textContent = `${completedCount} of ${totalRaces} races`;
+    document.getElementById('season-ticks-bar')?.style.setProperty('--races', totalRaces || 1);
 
     // Update basic stat cards immediately
     document.getElementById('stat-races').textContent = `${completedCount}/${totalRaces}`;
@@ -664,6 +661,7 @@ export async function initDashboard(year, forceResetChart = false) {
           } catch { /* ignore */ }
         }
       }
+      if (loadId !== dashboardLoadId) return;
       document.getElementById('stat-overtakes').textContent = totalOvertakes > 0 ? `${totalOvertakes}+` : '—';
     })();
 
@@ -725,7 +723,12 @@ export async function initDashboard(year, forceResetChart = false) {
     enrichPromise.catch(e => console.warn('Dashboard enrichment error:', e));
 
   } catch (err) {
+    if (loadId !== dashboardLoadId) return;
     console.error('Dashboard init failed:', err);
+    for (const id of ['cmd-wdc-list', 'cmd-wcc-list', 'latest-race-info']) {
+      const el = document.getElementById(id);
+      if (el) el.innerHTML = `<div class="cmd-empty-state"><i class="fa-solid fa-triangle-exclamation"></i><span>Couldn't load ${year} data. Check your connection and reload.</span></div>`;
+    }
     document.getElementById('stat-races').textContent = '—';
     document.getElementById('stat-sprints').textContent = '—';
     document.getElementById('stat-overtakes').textContent = '—';
@@ -734,6 +737,8 @@ export async function initDashboard(year, forceResetChart = false) {
 }
 
 let currentSeasonData = null;
+const CHART_PAD_LEFT = 44;
+const CHART_PAD_RIGHT = 44;
 let changeListenerAdded = false;
 let chartActiveType = 'drivers'; // 'drivers' or 'constructors'
 let chartSelectedDrivers = new Set();
@@ -741,6 +746,8 @@ let chartSelectedConstructors = new Set();
 let lastLoadedSeasonYear = null;
 let chartTogglesInitialized = false;
 let chartLegendExpanded = false;
+let leaderTimelineExpanded = false;
+let chartUserEdited = false; // until the user picks lines, keep following the real top N
 
 
 function resetChartSelections(standings, count) {
@@ -770,11 +777,13 @@ function drawChampionshipBattle(seasonData, presetCount, forceReset = false, pre
 
   const needsReset = lastLoadedSeasonYear !== seasonData.year || 
                      forceReset || 
+                     !chartUserEdited ||
                      (chartSelectedDrivers.size === 0 && standings.drivers.length > 0) || 
                      (chartSelectedConstructors.size === 0 && standings.constructors.length > 0);
 
   if (needsReset) {
     lastLoadedSeasonYear = seasonData.year;
+    chartUserEdited = false;
     resetChartSelections(standings, presetCount);
   }
 
@@ -818,15 +827,16 @@ function drawChampionshipBattle(seasonData, presetCount, forceReset = false, pre
         return selectedSet.has(id);
       });
 
-      const datasets = activeItems.map(item => {
+      const datasets = withTeammateDashes(activeItems.map(item => {
         const label = chartActiveType === 'drivers' ? item.name_acronym : item.team_name;
         return {
           label: label,
           data: item.pointsHistory || [],
+          shortLabel: label.slice(0, 3).toUpperCase(),
           color: getTeamColor(item.team_colour),
           alpha: 0.9,
         };
-      });
+      }));
 
       // Store current datasets and meetings on canvas to avoid closure bugs across redraws
       chartCanvas._chartData = {
@@ -848,11 +858,14 @@ function drawChampionshipBattle(seasonData, presetCount, forceReset = false, pre
         if (!data) return;
         requestAnimationFrame(() => {
           drawLineChart(chartCanvas, data.datasets, {
-            xLabel: 'Races Completed',
+            xLabel: 'Race',
             yLabel: 'Points',
             lineWidth: 2.5,
             showDots: true,
             yMin: 0,
+            padLeft: CHART_PAD_LEFT,
+            padRight: CHART_PAD_RIGHT,
+            endLabels: true,
             hoveredIndex: hoverIndex,
           });
         });
@@ -870,15 +883,14 @@ function drawChampionshipBattle(seasonData, presetCount, forceReset = false, pre
           if (!data) return;
 
           const rect = chartCanvas.getBoundingClientRect();
-          const clientX = e.clientX || (e.touches && e.touches[0].clientX);
-          const clientY = e.clientY || (e.touches && e.touches[0].clientY);
+          const clientX = e.clientX ?? e.touches?.[0]?.clientX;
+          const clientY = e.clientY ?? e.touches?.[0]?.clientY;
           
           const mouseX = clientX - rect.left;
           const mouseY = clientY - rect.top;
 
-          // Padding variables used in charts.js
-          const padLeft = 60;
-          const padRight = 20;
+          const padLeft = CHART_PAD_LEFT;
+          const padRight = CHART_PAD_RIGHT;
           const plotW = rect.width - padLeft - padRight;
           
           if (mouseX >= padLeft && mouseX <= rect.width - padRight) {
@@ -1022,6 +1034,7 @@ function drawChampionshipBattle(seasonData, presetCount, forceReset = false, pre
       legendEl.querySelectorAll('.chart-legend-chip').forEach(chip => {
         chip.addEventListener('click', () => {
           const id = chip.dataset.id;
+          chartUserEdited = true;
           if (selectedSet.has(id)) {
             // Keep at least one selected
             if (selectedSet.size > 1) {
@@ -1050,14 +1063,14 @@ function drawChampionshipBattle(seasonData, presetCount, forceReset = false, pre
         // Sync visual states on load/redraw
         if (chartLegendExpanded) {
           legendEl.style.display = 'flex';
-          if (legendToggleText) legendToggleText.textContent = 'Hide Selection';
+          if (legendToggleText) legendToggleText.textContent = 'Hide';
           if (legendToggleIcon) {
             legendToggleIcon.style.transform = 'rotate(-180deg)';
             legendToggleIcon.style.color = 'var(--f1-red)';
           }
         } else {
           legendEl.style.display = 'none';
-          if (legendToggleText) legendToggleText.textContent = 'Show Selection';
+          if (legendToggleText) legendToggleText.textContent = 'Show';
           if (legendToggleIcon) {
             legendToggleIcon.style.transform = 'rotate(0deg)';
             legendToggleIcon.style.color = 'var(--text-muted)';
@@ -1165,16 +1178,16 @@ function drawChampionshipBattle(seasonData, presetCount, forceReset = false, pre
           timelineEl.style.display = 'block';
           
           const titleText = chartActiveType === 'drivers' 
-            ? 'Driver Leader History' 
-            : 'Constructor Leader History';
+            ? 'Who led the championship' 
+            : 'Who led the championship';
 
           timelineEl.innerHTML = `
-            <button id="fb-timeline-toggle" style="background:none;border:none;width:100%;text-align:left;padding:0;font-family:'Outfit',sans-serif;font-size:0.8rem;font-weight:700;color:var(--text-secondary);margin-bottom:12px;text-transform:uppercase;letter-spacing:0.05em;display:flex;align-items:center;justify-content:space-between;cursor:pointer;outline:none;transition:color var(--transition-fast);">
+            <button id="fb-timeline-toggle" style="background:none;border:none;width:100%;text-align:left;padding:0;font-family:'Archivo',sans-serif;font-size:0.8rem;font-weight:700;color:var(--text-secondary);margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;outline:none;transition:color var(--transition-fast);">
               <span style="display:flex;align-items:center;gap:6px;">
                 <i class="fa-solid fa-timeline" style="color:var(--f1-red);"></i> ${titleText}
               </span>
-              <span style="display:flex;align-items:center;gap:6px;font-size:0.7rem;color:var(--text-muted);text-transform:none;">
-                <span id="fb-timeline-toggle-text">Show History</span>
+              <span style="display:flex;align-items:center;gap:6px;font-size:0.74rem;color:var(--text-muted);text-transform:none;">
+                <span id="fb-timeline-toggle-text">Show</span>
                 <i id="fb-timeline-toggle-icon" class="fa-solid fa-chevron-down" style="transition:transform var(--transition-base);"></i>
               </span>
             </button>
@@ -1186,11 +1199,11 @@ function drawChampionshipBattle(seasonData, presetCount, forceReset = false, pre
                 
                 return `
                   <div style="background:var(--bg-tertiary);border:1px solid var(--border-subtle);border-left:4px solid ${tColor};border-radius:var(--radius-sm);padding:8px 12px;flex:0 0 auto;min-width:150px;display:flex;flex-direction:column;gap:2px;">
-                    <div style="font-size:0.68rem;color:var(--text-muted);font-weight:600;">${roundsText}</div>
-                    <div style="font-family:'Outfit',sans-serif;font-weight:800;font-size:0.9rem;color:var(--text-primary);">
+                    <div style="font-size:0.74rem;color:var(--text-muted);font-weight:600;">${roundsText}</div>
+                    <div style="font-family:'Archivo',sans-serif;font-weight:800;font-size:0.9rem;color:var(--text-primary);">
                       ${g.item.fullName || g.item.name}
                     </div>
-                    <div style="font-size:0.68rem;color:var(--text-secondary);">${subtitleText}</div>
+                    <div style="font-size:0.74rem;color:var(--text-secondary);">${subtitleText}</div>
                   </div>
                 `;
               }).join('')}
@@ -1204,19 +1217,24 @@ function drawChampionshipBattle(seasonData, presetCount, forceReset = false, pre
           const contentDiv = document.getElementById('fb-timeline-content');
 
           if (toggleBtn && contentDiv) {
-            toggleBtn.addEventListener('click', () => {
-              const isHidden = contentDiv.style.display === 'none';
-              if (isHidden) {
+            const applyTimelineState = () => {
+              toggleBtn.setAttribute('aria-expanded', String(leaderTimelineExpanded));
+              if (leaderTimelineExpanded) {
                 contentDiv.style.display = 'flex';
-                toggleText.textContent = 'Hide History';
+                toggleText.textContent = 'Hide';
                 toggleIcon.style.transform = 'rotate(-180deg)';
                 toggleIcon.style.color = 'var(--f1-red)';
               } else {
                 contentDiv.style.display = 'none';
-                toggleText.textContent = 'Show History';
+                toggleText.textContent = 'Show';
                 toggleIcon.style.transform = 'rotate(0deg)';
                 toggleIcon.style.color = 'var(--text-muted)';
               }
+            };
+            applyTimelineState();
+            toggleBtn.addEventListener('click', () => {
+              leaderTimelineExpanded = !leaderTimelineExpanded;
+              applyTimelineState();
             });
 
             // Hover effects on the toggle button
