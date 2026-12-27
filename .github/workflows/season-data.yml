@@ -49,6 +49,8 @@ jobs:
         run: node scripts/build-drivers.mjs
       - name: Work out every driver's career for the all-time comparison
         run: node scripts/build-careers.mjs
+      - name: Choose the next drivers for Guess the driver
+        run: node scripts/build-daily.mjs
       - name: Save them to the repository
         if: always()
         run: |

@@ -11,30 +11,33 @@ export const span = ({ from, to }) => (from === to ? String(from) : `${from}–$
 export const flagOf = d => (d.flag ? `<img class="at-flag" src="https://flagcdn.com/w40/${esc(d.flag)}.png" alt="" loading="lazy" data-img-error="hide">` : '');
 
 /** A window with a search field. Resolves with the driver, or null when closed.
- * @param careers from loadCareers(); current: the driver on screen */
-export function findDriver(careers, current) {
+ * @param careers from loadCareers(); current: the driver on screen
+ * @param namesOnly leaves out everything that would give a game away, and lists by surname instead of success */
+export function findDriver(careers, current, { title = 'Choose a driver', none = 'No driver with that name has raced in Formula 1 since 1950.', namesOnly = false } = {}) {
   const box = document.createElement('dialog');
-  box.className = 'ask at-find';
+  box.className = `ask at-find${namesOnly ? ' is-names' : ''}`;
   box.setAttribute('aria-labelledby', 'at-find-title');
   box.innerHTML = `
     <div class="at-find-top">
-      <h2 id="at-find-title">Choose a driver</h2>
+      <h2 id="at-find-title">${title}</h2>
       <button type="button" class="ask-no">Cancel</button>
       <input type="search" placeholder="Name, for example Senna" aria-label="Find a driver" autocomplete="off" spellcheck="false">
     </div>
     <div class="at-found"></div>
     <p class="at-more" role="status"></p>`;
   const input = box.querySelector('input'), found = box.querySelector('.at-found');
+  const all = namesOnly ? [...careers.drivers].sort((a, b) => a.last.localeCompare(b.last) || a.full_name.localeCompare(b.full_name)) : careers.drivers;
+  const most = namesOnly ? all.length : LISTED;
   let shown = [];
   const list = () => {
     const words = photoKey(input.value).split(' ').filter(Boolean);
     // "sch" finds Schumacher and Scheckter, but not every name with those letters inside
-    const hits = careers.drivers.filter(d => words.every(w => ` ${photoKey(d.full_name)}`.replace(/-/g, ' ').includes(` ${w}`)));
-    shown = hits.slice(0, LISTED);
+    const hits = all.filter(d => words.every(w => ` ${photoKey(d.full_name)}`.replace(/-/g, ' ').includes(` ${w}`)));
+    shown = hits.slice(0, most);
     found.innerHTML = shown.map((d, i) => `<button type="button" data-i="${i}" aria-current="${d === current}">
-      ${flagOf(d)}<b>${esc(d.full_name)}</b><small>${span({ from: d.years[0], to: d.years.at(-1) })}</small><span>${[d.titles && count(d.titles, 'title'), d.wins ? count(d.wins, 'win') : count(d.races, 'race')].filter(Boolean).join(', ')}</span></button>`).join('');
-    box.querySelector('.at-more').textContent = !hits.length ? 'No driver with that name has raced in Formula 1 since 1950.'
-      : hits.length > LISTED ? `${hits.length - LISTED} more. Type a name to find them.` : '';
+      ${namesOnly ? `<b>${esc(d.full_name)}</b>` : `${flagOf(d)}<b>${esc(d.full_name)}</b><small>${span({ from: d.years[0], to: d.years.at(-1) })}</small><span>${[d.titles && count(d.titles, 'title'), d.wins ? count(d.wins, 'win') : count(d.races, 'race')].filter(Boolean).join(', ')}</span>`}</button>`).join('');
+    box.querySelector('.at-more').textContent = !hits.length ? none
+      : hits.length > most ? `${hits.length - most} more. Type a name to find them.` : '';
     found.scrollTop = 0;
   };
   return new Promise(resolve => {

@@ -12,6 +12,7 @@ import { getCacheStats, clearCache, clearSingleSeasonAPICache, isApiLocked, getA
 import { clearSeasonCache, isSeasonPreliminary, clearSingleSeasonCache } from './season-data.js';
 import { setupRevealAnimations, debounce, $ } from './utils.js';
 import { initFeedbackSupport, showClearCacheModal } from './feedback-support.js';
+import { initDaily } from './daily.js';
 import { openSeasonPickerModal } from './season-picker.js';
 import { initAltHistory } from './alt-history.js';
 import { updateNavFavoritesBadge, openFavoritesModal } from './favorites.js';
@@ -174,6 +175,8 @@ async function init() {
       );
     });
   }
+
+  initDaily();
 
   // Load everything
   loadAll(currentYear);
@@ -405,7 +408,7 @@ function setupNav() {
 }
 
 function switchTab(tabId) {
-  const validTabs = ['dashboard', 'standings', 'calendar', 'h2h', 'althistory'];
+  const validTabs = ['dashboard', 'standings', 'calendar', 'h2h', 'althistory', 'daily'];
   if (!validTabs.includes(tabId)) {
     tabId = 'dashboard';
   }

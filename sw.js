@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pitcorner-shell-v171'; // v171: v4.6.0 all-time comparison
+const CACHE_NAME = 'pitcorner-shell-v172'; // v172: v4.7.0 guess the driver
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -37,6 +37,9 @@ const STATIC_ASSETS = [
   './js/alltime.js',
   './js/career-stats.js',
   './js/career.js',
+  './js/daily.js',
+  './js/daily-engine.js',
+  './js/share-card.js',
   './js/driver-finder.js',
   './js/driver-profile.js',
   './js/highlights.js',

@@ -431,7 +431,7 @@ export function showPrivacyModal() {
 
           <div>
             <strong style="color: var(--text-primary); display:block; font-size: 0.95rem; margin-bottom: 4px;">5. Local Device Storage</strong>
-            <span>We use standard browser IndexedDB storage to cache telemetry compiles and API responses, and standard local storage (localStorage) to save your selected active season year. No persistent marketing cookies or third-party advertising cookies are stored on your device.</span>
+            <span>We use standard browser IndexedDB storage to cache telemetry compiles and API responses, and standard local storage (localStorage) to save your selected season, your favorites and your Guess the driver results. No persistent marketing cookies or third-party advertising cookies are stored on your device.</span>
           </div>
 
           <div>

@@ -8,7 +8,7 @@ import { photoKey } from './driver-photos.js';
 /** Today's points for a Grand Prix, used for every era so the numbers can be compared */
 const POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
 const sum = list => list.reduce((a, b) => a + b, 0);
-const personKey = name => photoKey(name).split(' ').sort().join(' ');
+export const personKey = name => photoKey(name).split(' ').sort().join(' ');
 
 let loading = null;
 /** The file, with the drivers ready to search and sorted by success. Asks again after a failure. */

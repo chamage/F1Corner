@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <!-- Only code from this site may run, and it may only talk to the services listed here -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://api.openf1.org https://api.jolpi.ca https://api.pitcorner.com https://cloudflareinsights.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://api.openf1.org https://api.jolpi.ca https://api.pitcorner.com https://cloudflareinsights.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>PitCorner — Formula 1 Season Stats &amp; Analytics</title>
   <meta name="description" content="Your all-in-one Formula 1 fan dashboard. Live standings, race analytics, head-to-head comparisons, pit strategies, and more. Powered by OpenF1 data.">
@@ -103,6 +103,7 @@
 
   <!-- Mobile Menu -->
   <div class="mobile-menu" id="mobile-menu">
+    <a href="#daily"><i class="ic ic-helmet" aria-hidden="true"></i><span>Guess the driver</span></a>
     <button type="button" data-opens="footer-changelog-btn"><i class="ic ic-history" aria-hidden="true"></i><span>Changelog</span></button>
     <button type="button" data-opens="footer-roadmap-btn"><i class="ic ic-map" aria-hidden="true"></i><span>Roadmap</span></button>
     <button type="button" data-opens="footer-feedback-btn"><i class="ic ic-chat" aria-hidden="true"></i><span>Send feedback</span></button>
@@ -123,6 +124,9 @@
             <span id="progress-completed">Loading</span>
           </div>
         </header>
+
+        <!-- Filled by js/daily.js -->
+        <a class="home-daily" id="home-daily" href="#daily"></a>
 
         <div class="home-grid">
           <section class="tower" id="cmd-wdc-card" aria-labelledby="tower-drivers-title">
@@ -336,6 +340,13 @@
         <div class="skeleton skeleton-row"></div>
         <div class="skeleton skeleton-row"></div>
       </div>
+    </section>
+
+    <!-- ══ Guess the driver, filled by js/daily.js ══ -->
+    <section class="section reveal" id="daily">
+      <h2 class="section-title">Guess the driver</h2>
+      <div id="daily-game"><div class="skeleton skeleton-row"></div><div class="skeleton skeleton-row"></div></div>
+      <p id="daily-said" class="sr-only" role="status"></p>
     </section>
 
     <!-- ══ SECTION 6: Alternate History Sandbox ══ -->

@@ -5,6 +5,10 @@
 
 /** [version, date, lines] */
 export const CHANGELOG = [
+  ["v4.7.0", "December 27, 2026", [
+    "Guess the driver: a new mystery driver every day, the same for everyone. You have eight guesses, and each one shows how close you are.",
+    "Solve it on several days in a row to build a streak, and share your result as a picture that doesn't give the answer away. Your results are kept on your device."
+  ]],
   ["v4.6.0", "December 27, 2026", [
     "Compare has a new side: All time. Pick any two drivers since 1950 and see titles, wins, podiums, poles and points next to each other.",
     "Choose the seasons for each driver: whole careers, the years they shared, their best season or any years you like. You can also compare two parts of one driver's career.",
