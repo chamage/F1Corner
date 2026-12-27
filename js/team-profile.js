@@ -6,7 +6,7 @@
 
 import { getTeamColor, ordinal } from './utils.js';
 import { getTeamHighlights, renderHighlights } from './highlights.js';
-import { isCutout, photoAt } from './driver-photos.js';
+import { carOf, isCutout, photoAt } from './driver-photos.js';
 import { isFavoriteTeam, toggleFavoriteTeam } from './favorites.js';
 import { showDriverProfile } from './driver-profile.js';
 import {
@@ -151,7 +151,7 @@ export function showTeamProfile(team, standings) {
   }));
 
   openProfile({
-    color, pos: pos || '–', name: team.team_name, subHtml: `<span>${drivers.map(d => esc(surname(d))).join(', ')}</span>`, photo: '',
+    color, pos: pos || '–', name: team.team_name, subHtml: `<span>${drivers.map(d => esc(surname(d))).join(', ')}</span>`, car: carOf(team.team_name, standings?.year, 430),
     prev: stepTo(list[pos - 2]),
     next: pos > 0 ? stepTo(list[pos]) : null,
     pin: { active: isFavoriteTeam(team.team_name), toggle: () => toggleFavoriteTeam(team.team_name) },

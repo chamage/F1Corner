@@ -1,6 +1,7 @@
-// Driver details that the live API doesn't give us. Writes:
+// Driver and team details that the live API doesn't give us. Writes:
 //   data/nationalities.json  who drives for which country, per season (2023 onwards; read by js/season-data.js)
 //   data/photos.json         official portraits per season (2019 onwards), checked to exist
+//   data/cars.json           side view of every team's car per season (2019 onwards), checked to exist
 //   data/photos-old.json     freely licensed Wikimedia Commons photos with their credits, for everyone else
 // .github/workflows/season-data.yml runs it after build-data.mjs, so a new season is picked up by itself.
 //
@@ -101,6 +102,31 @@ async function seasonPhotos(year) {
   return Object.fromEntries(Object.entries(result).sort(([a], [b]) => a.localeCompare(b)));
 }
 
+/** team name -> picture of that season's car */
+async function carsOf(year) {
+  const teams = new Set();
+  if (year >= 2023) {
+    const snap = await saved(`season-${year}.json`, null);
+    for (const s of snap?.season?.races || []) for (const d of s.drivers || []) if (d.team_name && d.team_name !== 'Unknown') teams.add(d.team_name);
+  } else {
+    const list = (await getJson(`https://api.jolpi.ca/ergast/f1/${year}/constructors.json`)).MRData.ConstructorTable.Constructors;
+    for (const c of list) teams.add(c.name);
+  }
+  const cars = {}, missing = [];
+  await Promise.all([...teams].sort().map(async team => {
+    const slug = plain(team);
+    const file = photoKey(team).replace(/ /g, '-');
+    const path = await firstExisting([
+      ...(year >= FIRST_TEAM_PHOTOS ? [`common/f1/${year}/${slug}/${year}${slug}carright.webp`] : []),
+      ...[file, `${file}-racing`, file.replace(/-f1-team$/, '')].map(n => `content/dam/fom-website/teams/${year}/${n}.png`)
+    ]);
+    if (path) cars[team] = path;
+    else missing.push(team);
+  }));
+  console.info(`${year}: ${Object.keys(cars).length} cars${missing.length ? `, none for ${missing.join(', ')}` : ''}`);
+  return Object.fromEntries(Object.entries(cars).sort(([a], [b]) => a.localeCompare(b)));
+}
+
 /** Only the name out of the free text people write in the author field */
 function authorName(text) {
   const name = text
@@ -174,6 +200,13 @@ for (const year of OLD ? [] : years) {
 }
 if (!OLD) {
   await save('photos.json', photos);
+  const cars = await saved('cars.json', {});
+  for (const year of years) {
+    const fresh = await carsOf(year);
+    if (Object.keys(fresh).length) cars[year] = { ...cars[year], ...fresh };
+  }
+  await save('cars.json', cars);
+
   const nationalities = await saved('nationalities.json', {});
   for (const year of years.filter(y => y >= 2023)) {
     const fresh = await nationalitiesOf(year);

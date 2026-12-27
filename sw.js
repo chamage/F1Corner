@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pitcorner-shell-v162'; // v162: v4.3.0 season driver photos
+const CACHE_NAME = 'pitcorner-shell-v163'; // v163: v4.3.0 team cars
 const STATIC_ASSETS = [
   './',
   './index.html',

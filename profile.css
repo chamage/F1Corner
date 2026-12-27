@@ -29,6 +29,10 @@
 .pf-photo.is-framed { position: absolute; top: 0; right: 0; width: 128px; height: 100%; margin: 0; object-fit: cover; object-position: 50% 15%; }
 .pf-flag:has(+ .is-framed) { right: 128px; }
 .pf-head:has(.is-framed) .pf-id { margin-right: 128px; }
+/* Team colour behind the car, so dark cars stay visible */
+.pf-head.has-car { background: linear-gradient(to right, var(--raised) 35%, color-mix(in srgb, var(--team) 75%, var(--raised))); }
+.pf-team-car { flex: none; align-self: center; width: min(430px, 52%); height: 96px; margin-right: 16px; object-fit: contain; object-position: right center; }
+.team-row-car { width: 150px; height: 34px; margin-left: auto; object-fit: contain; object-position: right center; }
 .pf-credit { margin: 24px 0 0; font-size: 0.8rem; color: var(--text-secondary); }
 .pf-credit a { color: inherit; }
 .pf-link-btn { padding: 0; background: none; border: 0; color: inherit; font: inherit; text-decoration: underline; text-decoration-color: var(--text-muted); text-underline-offset: 4px; cursor: pointer; }
@@ -225,6 +229,10 @@
   .pf-sub { font-size: 0.86rem; gap: 2px 12px; }
   .pf-flag { width: 36%; opacity: 0.45; }
   .pf-photo { width: 72px; height: 72px; margin-right: 6px; }
+  .pf-head.has-car { flex-wrap: wrap; background: linear-gradient(to bottom, var(--raised) 30%, color-mix(in srgb, var(--team) 75%, var(--raised))); }
+  .pf-head.has-car .pf-pos { min-height: 80px; }
+  .pf-team-car { width: 100%; height: auto; max-height: 84px; margin: 0; padding: 10px 12px; object-position: center; }
+  .team-row-car { display: none; }
   .pf-flag:has(+ .is-framed) { right: 80px; }
   .pf-head:has(.is-framed) .pf-id { margin-right: 80px; }
   .pf-photo.is-framed { width: 80px; height: 100%; margin: 0; }

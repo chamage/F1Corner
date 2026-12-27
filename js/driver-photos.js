@@ -1,5 +1,5 @@
 // =============================================
-// PITCORNER — Driver photos
+// PITCORNER — Driver photos and team cars
 // 2019 onwards: the official portrait of that season (and team, from 2024).
 // Everyone else: a photo from Wikimedia Commons, shown with its credit.
 // The lists are made by scripts/build-drivers.mjs.
@@ -14,6 +14,7 @@ const NO_PHOTO = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://ww
 
 let seasons = {};
 let commons = {};
+let cars = {};
 const loading = {};
 
 /** "Ryō Hirakawa" and "Ryo HIRAKAWA" are the same person */
@@ -31,7 +32,7 @@ function load(file) {
 /** Call before showing a season; photoOf() answers from what is loaded. */
 export async function loadPhotos() {
   if (typeof window === 'undefined') return; // the build script has no use for photos
-  [seasons, commons] = await Promise.all([load('photos.json'), load('photos-old.json')]);
+  [seasons, commons, cars] = await Promise.all([load('photos.json'), load('photos-old.json'), load('cars.json')]);
 }
 
 function find(driver, year) {
@@ -68,6 +69,12 @@ export function photoAt(url, px) {
 
 /** True for portraits without a background, which can stand in front of something */
 export const isCutout = url => String(url || '').includes('/common/f1/');
+
+/** Side view of a team's car that season, at least this many CSS pixels wide; '' before 2019 */
+export function carOf(teamName, year, px) {
+  const path = cars[year]?.[teamName];
+  return path ? `${F1}e_trim/c_limit,w_${px * 2}/f_webp,q_auto/v1/${path}` : '';
+}
 
 /** Who to thank for a Commons photo: { author, license, page }, or null */
 export function photoCredit(url) {

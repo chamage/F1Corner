@@ -468,6 +468,10 @@ export function showChangelogModal() {
                 <span>Driver photos are sharper and match the season you are viewing, from 2019 on. Many earlier drivers have a photo now too.</span>
               </li>
               <li class="changelog-item">
+                <span class="changelog-tag new">New</span>
+                <span>Team cars from 2019 on, in the team pop-ups and the Teams standings.</span>
+              </li>
+              <li class="changelog-item">
                 <span class="changelog-tag fixed">Fixed</span>
                 <span>Stand-in drivers, such as Câmara and Hirakawa in 2026, now have their nationality and flag.</span>
               </li>

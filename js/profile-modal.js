@@ -74,7 +74,7 @@ export function closeProfile() {
 /**
  * Draw a profile and open the pop-up.
  * @param {object} p
- *   color, pos (place, or a word such as DNF), name, subHtml, photo, flag (image url behind the header), prev/next { label, open }, pin { active, toggle }
+ *   color, pos (place, or a word such as DNF), name, subHtml, photo, flag (image url behind the header), car (image url, teams only), prev/next { label, open }, pin { active, toggle }
  *   summary (sentence), isChampion, stats [[value, label, note]], sections (html)
  *   markHtml: shown instead of the place, e.g. a circuit outline
  *   timed: the numbers include lap times and need more room; pin may be null
@@ -101,13 +101,14 @@ export function openProfile(p) {
         ${p.pin ? `<button type="button" class="pf-pin" aria-pressed="${p.pin.active}">${pinInner(p.pin.active)}</button>` : ''}
         <button type="button" class="pf-close" aria-label="Close"><i class="ic ic-close" aria-hidden="true"></i></button>
       </div>
-      <header class="pf-head">
+      <header class="pf-head${p.car ? ' has-car' : ''}">
         ${p.markHtml ? `<span class="pf-pos is-mark" aria-hidden="true">${p.markHtml}</span>` : `<span class="pf-pos${/^[A-Z]/.test(p.pos) ? ' is-word' : ''}" aria-label="Position ${p.pos}">${p.pos}</span>`}
         <div class="pf-id">
           <h2>${esc(p.name)}</h2>
           <div class="pf-sub">${p.subHtml}</div>
         </div>
         ${p.flag ? `<img class="pf-flag" src="${esc(p.flag)}" alt="" data-img-error="hide">` : ''}
+        ${p.car ? `<img class="pf-team-car" src="${esc(p.car)}" alt="" data-img-error="hide">` : ''}
         ${p.photo ? `<img class="pf-photo${isCutout(p.photo) ? '' : ' is-framed'}" src="${esc(photoAt(p.photo, 150))}" alt="" data-img-error="hide">` : ''}
       </header>
       <div class="pf-body">
