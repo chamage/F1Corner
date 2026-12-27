@@ -12,8 +12,9 @@ export const flagOf = d => (d.flag ? `<img class="at-flag" src="https://flagcdn.
 
 /** A window with a search field. Resolves with the driver, or null when closed.
  * @param careers from loadCareers(); current: the driver on screen
+ * @param example, label: the search field; note: d => a word beside the name, with namesOnly
  * @param namesOnly leaves out everything that would give a game away, and lists by surname instead of success */
-export function findDriver(careers, current, { title = 'Choose a driver', none = 'No driver with that name has raced in Formula 1 since 1950.', namesOnly = false } = {}) {
+export function findDriver(careers, current, { title = 'Choose a driver', none = 'No driver with that name has raced in Formula 1 since 1950.', namesOnly = false, note = null, example = 'Name, for example Senna', label = 'Find a driver' } = {}) {
   const box = document.createElement('dialog');
   box.className = `ask at-find${namesOnly ? ' is-names' : ''}`;
   box.setAttribute('aria-labelledby', 'at-find-title');
@@ -21,7 +22,7 @@ export function findDriver(careers, current, { title = 'Choose a driver', none =
     <div class="at-find-top">
       <h2 id="at-find-title">${title}</h2>
       <button type="button" class="ask-no">Cancel</button>
-      <input type="search" placeholder="Name, for example Senna" aria-label="Find a driver" autocomplete="off" spellcheck="false">
+      <input type="search" placeholder="${example}" aria-label="${label}" autocomplete="off" spellcheck="false">
     </div>
     <div class="at-found"></div>
     <p class="at-more" role="status"></p>`;
@@ -35,7 +36,7 @@ export function findDriver(careers, current, { title = 'Choose a driver', none =
     const hits = all.filter(d => words.every(w => ` ${photoKey(d.full_name)}`.replace(/-/g, ' ').includes(` ${w}`)));
     shown = hits.slice(0, most);
     found.innerHTML = shown.map((d, i) => `<button type="button" data-i="${i}" aria-current="${d === current}">
-      ${namesOnly ? `<b>${esc(d.full_name)}</b>` : `${flagOf(d)}<b>${esc(d.full_name)}</b><small>${span({ from: d.years[0], to: d.years.at(-1) })}</small><span>${[d.titles && count(d.titles, 'title'), d.wins ? count(d.wins, 'win') : count(d.races, 'race')].filter(Boolean).join(', ')}</span>`}</button>`).join('');
+      ${namesOnly ? `<b>${esc(d.full_name)}</b>${note ? `<small>${esc(note(d))}</small>` : ''}` : `${flagOf(d)}<b>${esc(d.full_name)}</b><small>${span({ from: d.years[0], to: d.years.at(-1) })}</small><span>${[d.titles && count(d.titles, 'title'), d.wins ? count(d.wins, 'win') : count(d.races, 'race')].filter(Boolean).join(', ')}</span>`}</button>`).join('');
     box.querySelector('.at-more').textContent = !hits.length ? none
       : hits.length > most ? `${hits.length - most} more. Type a name to find them.` : '';
     found.scrollTop = 0;

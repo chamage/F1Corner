@@ -5,6 +5,13 @@
 
 /** [version, date, lines] */
 export const CHANGELOG = [
+  ["v4.8.0", "December 27, 2026", [
+    "Three more games join Guess the driver. You find them all on Home.",
+    "F1 grid: nine squares a day. Name a driver for each who fits both its row and its column, such as Ferrari and Brazil.",
+    "Guess the track: recognise a circuit from a piece of its map. Every wrong guess shows more of the lap, and how far away you are.",
+    "Predict the podium: name the top three before a Grand Prix and collect points over the season. Picks open when the race before is over, and a month ahead for the first race of a season.",
+    "Every game has its own picture to share. The puzzles never give the answer away."
+  ]],
   ["v4.7.0", "December 27, 2026", [
     "Guess the driver: a new mystery driver every day, the same for everyone. You have eight guesses, and each one shows how close you are.",
     "Solve it on several days in a row to build a streak, and share your result as a picture that doesn't give the answer away. Your results are kept on your device."

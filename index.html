@@ -103,7 +103,7 @@
 
   <!-- Mobile Menu -->
   <div class="mobile-menu" id="mobile-menu">
-    <a href="#daily"><i class="ic ic-helmet" aria-hidden="true"></i><span>Guess the driver</span></a>
+    <a href="#daily"><i class="ic ic-helmet" aria-hidden="true"></i><span>Games</span></a>
     <button type="button" data-opens="footer-changelog-btn"><i class="ic ic-history" aria-hidden="true"></i><span>Changelog</span></button>
     <button type="button" data-opens="footer-roadmap-btn"><i class="ic ic-map" aria-hidden="true"></i><span>Roadmap</span></button>
     <button type="button" data-opens="footer-feedback-btn"><i class="ic ic-chat" aria-hidden="true"></i><span>Send feedback</span></button>
@@ -125,8 +125,8 @@
           </div>
         </header>
 
-        <!-- Filled by js/daily.js -->
-        <a class="home-daily" id="home-daily" href="#daily"></a>
+        <!-- Filled by js/games.js -->
+        <nav class="home-games" id="home-games" aria-label="Games"></nav>
 
         <div class="home-grid">
           <section class="tower" id="cmd-wdc-card" aria-labelledby="tower-drivers-title">
@@ -342,9 +342,10 @@
       </div>
     </section>
 
-    <!-- ══ Guess the driver, filled by js/daily.js ══ -->
+    <!-- ══ The games, filled by js/games.js ══ -->
     <section class="section reveal" id="daily">
-      <h2 class="section-title">Guess the driver</h2>
+      <h2 class="section-title" id="game-title">Guess the driver</h2>
+      <nav class="tk-switch gm-tabs" id="game-tabs" aria-label="Games"></nav>
       <div id="daily-game"><div class="skeleton skeleton-row"></div><div class="skeleton skeleton-row"></div></div>
       <p id="daily-said" class="sr-only" role="status"></p>
     </section>

@@ -12,7 +12,7 @@ import { getCacheStats, clearCache, clearSingleSeasonAPICache, isApiLocked, getA
 import { clearSeasonCache, isSeasonPreliminary, clearSingleSeasonCache } from './season-data.js';
 import { setupRevealAnimations, debounce, $ } from './utils.js';
 import { initFeedbackSupport, showClearCacheModal } from './feedback-support.js';
-import { initDaily } from './daily.js';
+import { initGames, GAME_TABS } from './games.js';
 import { openSeasonPickerModal } from './season-picker.js';
 import { initAltHistory } from './alt-history.js';
 import { updateNavFavoritesBadge, openFavoritesModal } from './favorites.js';
@@ -176,7 +176,7 @@ async function init() {
     });
   }
 
-  initDaily();
+  initGames();
 
   // Load everything
   loadAll(currentYear);
@@ -409,6 +409,7 @@ function setupNav() {
 
 function switchTab(tabId) {
   const validTabs = ['dashboard', 'standings', 'calendar', 'h2h', 'althistory', 'daily'];
+  if (GAME_TABS.includes(tabId)) tabId = 'daily'; // the games share a page
   if (!validTabs.includes(tabId)) {
     tabId = 'dashboard';
   }

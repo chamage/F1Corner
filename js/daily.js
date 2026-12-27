@@ -1,74 +1,35 @@
 // =============================================
 // PITCORNER — Guess the driver
 // One driver a day, the same for everyone. Eight guesses, each answered with how close it was.
-// Also fills the line on Home. The rules live in daily-engine.js.
+// The rules live in daily-engine.js, the page around it in games.js.
 // =============================================
 
 import { loadCareers } from './career-stats.js';
-import { FIRST_DAY, GUESSES, HINT_AFTER, boundsOf, compare, dayNumber, loadResults, poolOf, saveResults, summary, unhide, untilTomorrow } from './daily-engine.js';
+import { GUESSES, HINT_AFTER, boundsOf, compare, dayNumber, loadResults, poolOf, saveResults, summary, unhide } from './daily-engine.js';
 import { findDriver, span } from './driver-finder.js';
 import { isCutout, loadPhotos, photoAt, photoCredit, photoOf } from './driver-photos.js';
+import { announce, countsHtml, dateOf, loadDays, nextHtml, noPuzzle, redraw, shareCard, statsHtml } from './game-parts.js';
 import { count, esc, surname } from './profile-modal.js';
-import { drawCard, showCard } from './share-card.js';
-import { getTeamColor, $ } from './utils.js';
+import { tileRows } from './share-card.js';
+import { getTeamColor } from './utils.js';
 
 const LABELS = { country: 'Country', team: 'Team', first: 'First season', titles: 'Titles', wins: 'Wins', podiums: 'Podiums' };
-const PAGE = 'https://pitcorner.com/#daily';
 
 let careers = null;
 let schedule = null;
-let shownDay = null;
 let justGuessed = false;
 
 const countryOf = code => { try { return new Intl.DisplayNames(['en'], { type: 'region' }).of(code.toUpperCase()); } catch { return code; } };
 const shortTeam = name => name.replace(/ (F1 Team|Racing)$/, '');
 const answerOf = day => careers.drivers.find(d => d.key === unhide(schedule.days[day - 1] || ''));
-const clock = ms => { const s = Math.max(0, Math.floor(ms / 1000)); return [s / 3600, (s / 60) % 60, s % 60].map(v => String(Math.floor(v)).padStart(2, '0')).join(':'); };
 
-// ── Home ──
-
-function drawHome() {
-  const el = $('#home-daily');
-  if (!el) return;
-  const day = dayNumber(), results = loadResults(), today = results[day], { streak } = summary(results, day);
-  const state = today?.end === 'won' ? `Solved in ${count(today.g.length, 'guess', 'guesses')}. The next driver comes at midnight.`
-    : today?.end ? 'Not solved today. The next driver comes at midnight.'
-      : today?.g.length ? `${count(GUESSES - today.g.length, 'guess', 'guesses')} left.`
-        : streak ? 'Today\'s driver is waiting. Keep your streak going.' : `A new mystery driver every day. You have ${GUESSES} guesses.`;
-  el.innerHTML = `
-    <i class="ic ic-helmet" aria-hidden="true"></i>
-    <span class="hd-text"><b>Guess the driver</b><small>${state}</small></span>
-    ${streak ? `<span class="hd-streak"><b>${streak}</b> day${streak === 1 ? '' : 's'} in a row</span>` : ''}
-    <span class="hd-go">${today?.end ? 'See result' : today?.g.length ? 'Continue' : 'Play'}<i class="ic ic-next" aria-hidden="true"></i></span>`;
+async function load() {
+  [careers, schedule] = await Promise.all([loadCareers(), loadDays('daily'), loadPhotos()]);
 }
 
-// ── The page ──
-
-async function open() {
-  const box = $('#daily-game');
-  try {
-    if (!schedule) {
-      const [c, s] = await Promise.all([
-        loadCareers(), fetch('./data/daily.json').then(r => (r.ok ? r.json() : Promise.reject(new Error(`daily.json: ${r.status}`)))), loadPhotos()
-      ]);
-      [careers, schedule] = [c, s];
-    }
-  } catch (err) {
-    console.error('[Daily] Loading failed:', err);
-    box.innerHTML = '<div class="no-data"><div class="no-data-text">The game could not be loaded. Check your connection.</div><button type="button" class="text-btn">Try again</button></div>';
-    box.querySelector('button').onclick = open;
-    return;
-  }
-  draw();
-}
-
-function draw() {
-  const box = $('#daily-game'), day = dayNumber(), answer = day > 0 ? answerOf(day) : null;
-  shownDay = day;
-  if (!answer) {
-    box.innerHTML = '<div class="no-data"><div class="no-data-text">There is no driver for today. Check the date on your device, or come back later.</div></div>';
-    return;
-  }
+function draw(box, day) {
+  const answer = day > 0 ? answerOf(day) : null;
+  if (!answer) return noPuzzle(box);
   const results = loadResults(), today = results[day] || { g: [] };
   const guesses = today.g.map(key => careers.drivers.find(d => d.key === key)).filter(Boolean);
   const rows = guesses.map(d => compare(careers, d, answer)), left = GUESSES - today.g.length;
@@ -131,10 +92,9 @@ function boardHtml(guesses, rows) {
 }
 
 function endHtml(day, today, answer, results) {
-  const won = today.end === 'won', s = summary(results, day), most = Math.max(1, ...s.counts, s.missed);
+  const won = today.end === 'won', s = summary(results, day);
   const last = answer.years.at(-1), team = careers.teams[answer.seasons[last].t.at(-1)];
   const photo = photoOf({ ...answer, team_name: team[0] }, last), credit = photoCredit(photo);
-  const bar = (label, n, on) => `<li class="${on ? 'is-on' : ''}"><span>${label}</span><i style="width:${(n / most) * 100}%"></i><b>${n}</b></li>`;
   return `
     <div class="dg-end">
       <div class="dg-answer" style="--team:${getTeamColor(team[1])}">
@@ -148,89 +108,62 @@ function endHtml(day, today, answer, results) {
       <div class="dg-actions">
         <button type="button" class="dg-guess" data-do="share"><i class="ic ic-send" aria-hidden="true"></i><span>Share result</span></button>
         <button type="button" class="dg-more" data-profile="${esc(answer.full_name)}">See the full career</button>
-        <p>Next driver in <b id="daily-clock">${clock(untilTomorrow())}</b></p>
+        ${nextHtml('Next driver')}
       </div>
       <div class="dg-stats">
-        <dl class="pf-stats">
-          ${[[s.played, 'Played'], [`${s.share}%`, 'Solved'], [s.streak, 'Days in a row'], [s.best, 'Best streak']].map(([v, l]) => `<div><dt>${l}</dt><dd>${v}</dd></div>`).join('')}
-        </dl>
-        <div>
-          <h4 class="rp-title">Guesses needed</h4>
-          <ol class="dg-counts">${s.counts.map((n, i) => bar(i + 1, n, won && today.g.length === i + 1)).join('')}${bar('Missed', s.missed, !won)}</ol>
-        </div>
+        ${statsHtml([[s.played, 'Played'], [`${s.share}%`, 'Solved'], [s.streak, 'Days in a row'], [s.best, 'Best streak']])}
+        ${countsHtml('Guesses needed', [...s.counts.map((n, i) => [i + 1, n]), ['Missed', s.missed]], won ? today.g.length - 1 : s.counts.length)}
       </div>
       <p class="rc-note">Your results are kept on this device only.${credit ? ` Photo: ${esc(credit.author)}, <a href="${esc(credit.page)}" target="_blank" rel="noopener">${esc(credit.license)}, Wikimedia Commons</a>. Cropped.` : ''}</p>
     </div>`;
 }
 
-async function guess() {
-  const day = dayNumber(), answer = answerOf(day), results = loadResults(), today = results[day] || { g: [] };
-  if (today.end) return draw();
+async function guess(day) {
+  const answer = answerOf(day), results = loadResults(), today = results[day] || { g: [] };
+  if (today.end) return redraw();
   // The answer always belongs to the list, even if the rules for it change one day
   const drivers = careers.drivers.filter(d => (d === answer || poolOf(careers).includes(d)) && !today.g.includes(d.key));
   const driver = await findDriver({ drivers }, null, { title: 'Who is it?', namesOnly: true, none: 'Not one of the drivers in this game, or already guessed.' });
   if (!driver) return;
-  if (dayNumber() !== day) return draw(); // midnight passed while choosing
+  if (dayNumber() !== day) return redraw(); // midnight passed while choosing
   today.g.push(driver.key);
   if (driver === answer) today.end = 'won';
   else if (today.g.length >= GUESSES) today.end = 'lost';
   results[day] = today;
   saveResults(results);
   justGuessed = true;
-  draw();
-  drawHome();
-  const next = $('#daily-game [data-do]');
-  next?.focus({ preventScroll: true });
-  if (today.end) window.scrollTo({ top: 0, behavior: 'smooth' });
+  redraw('[data-do]', today.end);
   const last = compare(careers, driver, answer).filter(c => c.hit === 'yes').length;
-  $('#daily-said').textContent = today.end === 'won' ? `Right, it is ${driver.full_name}.` : today.end ? `Out of guesses. It was ${answer.full_name}.` : `${driver.full_name}: ${last} of 6 right.`;
+  announce(today.end === 'won' ? `Right, it is ${driver.full_name}.` : today.end ? `Out of guesses. It was ${answer.full_name}.` : `${driver.full_name}: ${last} of 6 right.`);
 }
 
-async function share(button) {
-  const day = shownDay, answer = answerOf(day), results = loadResults(), today = results[day];
-  const [y, m, d] = FIRST_DAY.split('-').map(Number);
-  button.disabled = true;
-  try {
-    const blob = await drawCard({
-      labels: Object.values(LABELS), total: GUESSES, won: today.end === 'won', hint: today.hint, streak: summary(results, day).streak,
-      rows: today.g.map(key => compare(careers, careers.drivers.find(x => x.key === key), answer).map(c => c.hit)),
-      date: new Date(y, m - 1, d + day - 1).toLocaleDateString('en', { month: 'long', day: 'numeric' })
-    });
-    showCard(blob, { name: `pitcorner-guess-the-driver-${day}`, text: PAGE });
-  } catch (err) {
-    console.error('[Daily] The picture could not be made:', err);
-    button.querySelector('span').textContent = 'The picture could not be made';
-  }
-  button.disabled = false;
-}
-
-export function initDaily() {
-  const box = $('#daily-game'), here = () => window.location.hash === '#daily';
-  box.addEventListener('click', e => {
-    const b = e.target.closest('[data-do]');
-    if (!b) return;
-    if (b.dataset.do === 'guess') guess();
-    else if (b.dataset.do === 'share') share(b);
-    else if (b.dataset.do === 'hint') {
-      const results = loadResults();
-      if (!results[shownDay]) return;
-      results[shownDay].hint = true;
-      saveResults(results);
-      draw();
-      $('#daily-game [data-do="guess"]')?.focus({ preventScroll: true });
-    }
+function share(day, button) {
+  const answer = answerOf(day), results = loadResults(), today = results[day], won = today.end === 'won', { streak } = summary(results, day);
+  const rows = today.g.map(key => compare(careers, careers.drivers.find(x => x.key === key), answer).map(c => c.hit));
+  return shareCard(button, `guess-the-driver-${day}`, 'daily', {
+    title: 'Guess the driver', date: dateOf(day), color: won ? 'yes' : 'red', big: won ? rows.length : 'X', small: `of ${GUESSES}`, emblem: 'helmet',
+    lines: [won ? `Solved in ${count(rows.length, 'guess', 'guesses')}` : 'Not solved today', streak > 1 && `${streak} days in a row`, today.hint && 'With a hint'],
+    body: tileRows({ labels: Object.values(LABELS), rows, total: GUESSES })
   });
-  window.addEventListener('hashchange', () => { if (here()) open(); else drawHome(); });
-  // Played in another tab
-  window.addEventListener('storage', e => { if (e.key === 'pitcorner_daily') { drawHome(); if (here() && schedule) draw(); } });
-  let homeDay = dayNumber();
-  setInterval(() => {
-    const day = dayNumber(), el = $('#daily-clock');
-    if (day !== homeDay) { homeDay = day; drawHome(); }
-    if (!here() || !schedule) return;
-    if (day !== shownDay) draw();
-    else if (el) el.textContent = clock(untilTomorrow());
-  }, 1000);
-  drawHome();
-  if (here()) open();
 }
+
+function hint(day) {
+  const results = loadResults();
+  if (!results[day]) return;
+  results[day].hint = true;
+  saveResults(results);
+  redraw('[data-do="guess"]');
+}
+
+export const driverGame = {
+  id: 'daily', tab: 'Driver', title: 'Guess the driver', icon: 'helmet', store: 'pitcorner_daily', daily: true, load, draw,
+  home(day) {
+    const results = loadResults(), today = results[day], { streak } = summary(results, day);
+    return {
+      done: Boolean(today?.end), streak,
+      text: today?.end === 'won' ? `Solved in ${count(today.g.length, 'guess', 'guesses')}` : today?.end ? 'Not solved today'
+        : today?.g.length ? `${count(GUESSES - today.g.length, 'guess', 'guesses')} left` : `A mystery driver, ${GUESSES} guesses`
+    };
+  },
+  act: { guess, hint, share }
+};

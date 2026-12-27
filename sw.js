@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pitcorner-shell-v172'; // v172: v4.7.0 guess the driver
+const CACHE_NAME = 'pitcorner-shell-v173'; // v173: v4.8.0 more games
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -39,6 +39,13 @@ const STATIC_ASSETS = [
   './js/career.js',
   './js/daily.js',
   './js/daily-engine.js',
+  './js/games.js',
+  './js/game-parts.js',
+  './js/grid.js',
+  './js/grid-engine.js',
+  './js/track-game.js',
+  './js/track-engine.js',
+  './js/podium.js',
   './js/share-card.js',
   './js/driver-finder.js',
   './js/driver-profile.js',

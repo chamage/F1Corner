@@ -80,16 +80,17 @@ export function boundsOf(results) {
 
 // ── The visitor's results: { day: { g: [guessed drivers], end: 'won' | 'lost', hint } } ──
 
-export function loadResults() {
-  try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch { return {}; }
+export function loadResults(store = STORE) {
+  try { return JSON.parse(localStorage.getItem(store)) || {}; } catch { return {}; }
 }
 
-export function saveResults(results) {
-  try { localStorage.setItem(STORE, JSON.stringify(results)); } catch { /* private window or full: the game still works */ }
+export function saveResults(results, store = STORE) {
+  try { localStorage.setItem(store, JSON.stringify(results)); } catch { /* private window or full: the game still works */ }
 }
 
-export function summary(results, today) {
-  const won = day => results[day]?.end === 'won';
+/** total: guesses allowed; keeps: whether a day counts towards the run of days */
+export function summary(results, today, { total = GUESSES, keeps = r => r.end === 'won' } = {}) {
+  const won = day => Boolean(results[day]?.end && keeps(results[day]));
   const ended = Object.keys(results).map(Number).filter(d => results[d].end).sort((a, b) => a - b);
   // An open puzzle today doesn't end the streak, a missed one does
   let streak = 0, best = 0, run = 0, before = null;
@@ -99,7 +100,7 @@ export function summary(results, today) {
     best = Math.max(best, run);
     before = d;
   }
-  const counts = Array.from({ length: GUESSES }, (_, i) => ended.filter(d => won(d) && results[d].g.length === i + 1).length);
+  const counts = Array.from({ length: total }, (_, i) => ended.filter(d => won(d) && results[d].g.length === i + 1).length);
   const solved = ended.filter(won).length;
   return { played: ended.length, solved, share: ended.length ? Math.round((solved / ended.length) * 100) : 0, streak, best, counts, missed: ended.length - solved };
 }

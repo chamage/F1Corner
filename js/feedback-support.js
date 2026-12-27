@@ -21,6 +21,9 @@ const FEEDBACK_CONFIG = {
   formspreeId: window.PITCORNER_FEEDBACK_FORMSPREE_ID || ''
 };
 
+/** Three letters or digits at least, so spaces and invisible characters don't count. The feedback Worker checks the same. */
+const hasWords = text => (text.match(/[\p{L}\p{N}]/gu) || []).length >= 3;
+
 function ensureOverlay() {
   if (overlay) {
     return overlay;
@@ -214,7 +217,7 @@ export function showFeedbackModal() {
     const problems = [
       [starsContainer, !activeRating, 'Choose a rating.'],
       [field('fb-category'), !field('fb-category').value, 'Choose a category.'],
-      [field('fb-message'), !field('fb-message').value.trim(), 'Write a message.'],
+      [field('fb-message'), !hasWords(field('fb-message').value), 'Write a few words.'],
       [field('fb-email'), !field('fb-email').validity.valid, 'This does not look like an email address. Correct it or leave it empty.'],
       [field('fb-privacy-consent'), !field('fb-privacy-consent').checked, 'Tick this box to send your feedback.']
     ].filter(([el, wrong, text]) => {
@@ -431,7 +434,7 @@ export function showPrivacyModal() {
 
           <div>
             <strong style="color: var(--text-primary); display:block; font-size: 0.95rem; margin-bottom: 4px;">5. Local Device Storage</strong>
-            <span>We use standard browser IndexedDB storage to cache telemetry compiles and API responses, and standard local storage (localStorage) to save your selected season, your favorites and your Guess the driver results. No persistent marketing cookies or third-party advertising cookies are stored on your device.</span>
+            <span>We use standard browser IndexedDB storage to cache telemetry compiles and API responses, and standard local storage (localStorage) to save your selected season, your favorites, and your results and predictions in the games. No persistent marketing cookies or third-party advertising cookies are stored on your device.</span>
           </div>
 
           <div>

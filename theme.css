@@ -80,15 +80,20 @@ h1, h2, h3, .section-title, .race-detail-title, .home-title {
 
 /* ── Guess the driver ── */
 .sr-only { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.home-daily { display: flex; align-items: center; gap: 14px; margin: 0 0 28px; padding: 12px 18px; border-radius: 8px; background: var(--panel); color: var(--text-primary); text-decoration: none; }
-.home-daily:hover { background: var(--raised); }
-.home-daily > .ic { flex: none; font-size: 1.5rem; }
-.hd-text { flex: 1; min-width: 0; }
-.hd-text b { display: block; font-weight: 750; }
-.hd-text small { display: block; font-size: 0.88rem; line-height: 1.4; color: var(--text-secondary); }
-.hd-streak { flex: none; font-size: 0.88rem; color: var(--text-secondary); }
-.hd-streak b { color: var(--text-primary); font-size: 1.1rem; }
-.hd-go { display: flex; flex: none; align-items: center; gap: 6px; font-size: 0.92rem; font-weight: 700; }
+.home-games { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0 0 28px; }
+.home-games a { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 10px 14px; border-radius: 8px; background: var(--panel); color: var(--text-primary); text-decoration: none; }
+.home-games a:hover { background: var(--raised); }
+.home-games .ic { flex: none; font-size: 1.4rem; }
+.home-games .is-done .ic { color: #4cc47c; }
+.home-games a > span { flex: 1; min-width: 0; }
+.home-games b { display: block; font-weight: 750; line-height: 1.25; }
+.home-games small { display: block; margin-top: 2px; font-size: 0.82rem; line-height: 1.35; color: var(--text-secondary); }
+.home-games em { flex: none; min-width: 26px; padding: 2px 7px; border-radius: 5px; background: var(--raised); font-size: 0.88rem; font-style: normal; font-weight: 750; text-align: center; }
+.home-games a:hover em { background: var(--line); }
+.gm-tabs { width: fit-content; margin: 0 0 24px; background: var(--panel); }
+.gm-tabs a { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; padding: 0 16px; border-radius: 4px; color: var(--text-secondary); font-size: 0.92rem; font-weight: 650; text-decoration: none; }
+.gm-tabs a:hover { color: var(--text-primary); }
+.gm-tabs a[aria-current] { background: var(--text-primary); color: #15171a; }
 #daily { --yes: #1d7a45; --near: #8c6a0e; }
 #daily > .section-title { margin-bottom: 16px; }
 #daily .rc-note a { color: inherit; }
@@ -142,8 +147,11 @@ h1, h2, h3, .section-title, .race-detail-title, .home-title {
 .dg-counts .is-on:last-child i { background: var(--f1-red); }
 .dg-counts b { text-align: right; color: var(--text-primary); }
 @media (max-width: 700px) {
-  .home-daily { flex-wrap: wrap; gap: 10px 12px; margin-bottom: 22px; padding: 12px 14px; }
-  .hd-streak { order: 4; flex-basis: 100%; margin-top: -4px; padding-left: 38px; }
+  .home-games { grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 22px; }
+  .home-games a { align-items: flex-start; gap: 10px; padding: 10px 12px; }
+  .home-games .ic { align-self: flex-start; margin-top: 2px; font-size: 1.2rem; }
+  .gm-tabs { width: 100%; margin-bottom: 20px; }
+  .gm-tabs a { flex: 1; min-height: 44px; padding: 0 4px; gap: 6px; font-size: 0.86rem; }
   .dg-guess, .dg-more { flex: 1 1 100%; }
   .dg-actions p { margin: 6px 0 0; }
   .dg-stats { grid-template-columns: minmax(0, 1fr); }
@@ -163,6 +171,86 @@ h1, h2, h3, .section-title, .race-detail-title, .home-title {
   .dg-board td b.is-text { font-size: 0.7rem; }
   .dg-board td small { display: none; }
   .dg-board td .ic { font-size: 0.8rem; }
+}
+
+/* F1 grid */
+.gg-board { width: 100%; max-width: 720px; border-collapse: separate; border-spacing: 6px; table-layout: fixed; margin: 0 -6px; }
+.gg-board th { padding: 6px 4px; font-weight: 700; line-height: 1.2; text-align: center; overflow-wrap: break-word; }
+.gg-board th img { display: block; width: 36px; height: 24px; margin: 0 auto 6px; object-fit: cover; }
+.gg-board tbody th { text-align: right; padding-right: 12px; }
+.gg-board tbody th img { margin-right: 0; }
+.gg-board thead td { height: auto; }
+.gg-board tbody td { height: 96px; padding: 0; border-radius: 8px; text-align: center; }
+.gg-board tbody td { background: var(--raised); }
+.gg-actions { margin-bottom: 22px; }
+#daily .dg-how > .text-btn { justify-self: start; }
+.gg-board tbody td.is-yes { background: var(--yes); }
+.gg-board tbody td.is-missed { padding: 4px; background: none; box-shadow: inset 0 0 0 2px var(--raised); }
+.gg-board td b { display: block; padding: 0 4px; font-weight: 750; line-height: 1.2; overflow-wrap: anywhere; }
+.gg-board td small { display: block; margin-top: 3px; font-size: 0.78rem; line-height: 1.25; color: var(--text-secondary); }
+.gg-board td.is-yes small { color: rgba(255, 255, 255, 0.85); }
+.gg-board td.is-missed .pf-link-btn { display: block; min-height: 24px; margin: 1px auto; font-size: 0.86rem; line-height: 1.2; }
+.gg-board [data-do] { display: grid; place-items: center; width: 100%; height: 96px; border: 0; border-radius: 8px; background: none; color: var(--text-muted); font-size: 1.4rem; cursor: pointer; }
+.gg-board [data-do]:hover { background: var(--line); color: var(--text-primary); }
+.gg-board .is-new { animation: dg-turn 380ms ease-out; }
+.gg-wrong { display: block; }
+
+/* Guess the track */
+.tg-play { display: grid; justify-items: start; gap: 16px; max-width: 560px; margin-bottom: 26px; }
+.tg-frame { display: grid; place-items: center; width: 100%; height: 330px; padding: 16px; border-radius: 8px; background: var(--panel); }
+.tg-map { width: 100%; height: 100%; min-height: 0; }
+.tg-map path { fill: none; stroke: var(--text-primary); stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.tg-board { max-width: 760px; }
+.tg-board thead th:first-child { width: 31%; }
+.tg-answer { display: flex; align-items: center; gap: 24px; border-left: 8px solid var(--f1-red); border-radius: 8px; background: var(--panel); overflow: hidden; }
+.tg-answer.is-won { border-color: var(--yes); }
+.tg-answer .tg-frame { flex: none; width: 250px; height: 180px; }
+.tg-answer .tg-map path { stroke-width: 5; }
+.tg-answer > div:last-child { min-width: 0; padding: 14px 16px 14px 0; }
+.tg-answer p { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--text-secondary); }
+.tg-answer h3 { margin: 4px 0 6px; font-size: clamp(1.4rem, 5vw, 2.2rem); font-weight: 800; line-height: 1.1; overflow-wrap: anywhere; }
+
+/* Predict the podium */
+.pp-race { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin-bottom: 18px; }
+.pp-race img { width: 60px; height: 40px; object-fit: cover; border-radius: 3px; }
+.pp-race > div { flex: 1; min-width: 200px; }
+.pp-race h3 { margin: 0; font-size: 1.5rem; font-weight: 800; line-height: 1.15; }
+.pp-race p { margin: 3px 0 0; color: var(--text-secondary); }
+.pp-clock b { color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.pp-slots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.pp-slot { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 84px; padding: 0 16px 0 0; border: 0; border-radius: 8px; background: var(--panel); color: var(--text-primary); font: inherit; text-align: left; overflow: hidden; }
+button.pp-slot { cursor: pointer; }
+button.pp-slot:hover { background: var(--raised); }
+.pp-slot > i { display: grid; flex: none; align-self: stretch; place-items: center; width: 56px; background: var(--raised); font-size: 1.7rem; font-style: normal; font-weight: 800; }
+.pp-slot.is-set > i { border-left: 8px solid var(--team); }
+.pp-slot > span { flex: 1; min-width: 0; }
+.pp-slot b { display: block; font-weight: 750; font-size: 1.08rem; line-height: 1.2; overflow-wrap: anywhere; }
+.pp-slot small { display: block; margin-top: 2px; font-size: 0.86rem; color: var(--text-secondary); }
+.pp-slot em { flex: none; color: var(--text-muted); }
+#daily .pp-note { max-width: 62ch; line-height: 1.5; }
+#daily .pp-note:first-child { margin-left: 0; }
+.pp-past { margin-top: 34px; }
+.pp-past .pf-stats { margin: 14px 0 22px; }
+.pp-board tbody th small { display: block !important; width: auto !important; margin-top: 2px; font-size: 0.8rem; }
+.dg-key.is-yes, .dg-key.is-near { font-style: normal; font-weight: 750; }
+@media (max-width: 700px) {
+  .gg-board { border-spacing: 4px; margin: 0 -4px; }
+  .gg-board th { padding: 4px 1px; font-size: 0.8rem; }
+  .gg-board tbody th { padding-right: 4px; text-align: center; }
+  .gg-board th img, .gg-board tbody th img { width: 30px; height: 20px; margin: 0 auto 4px; }
+  .gg-board tbody td, .gg-board [data-do] { height: 84px; }
+  .gg-board td b { font-size: 0.82rem; }
+  .gg-board td small { font-size: 0.7rem; }
+  .gg-board td.is-missed .pf-link-btn { font-size: 0.76rem; }
+  .tg-frame { height: 270px; }
+  .tg-play .dg-guess { width: 100%; }
+  .tg-answer { gap: 14px; }
+  .tg-answer .tg-frame { width: 132px; height: 128px; padding: 8px; }
+  .dg-board.tg-board tr { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .dg-board.pp-board tr { grid-template-columns: repeat(3, minmax(0, 1fr)) 52px; }
+  .dg-board.tg-board td small, .dg-board.pp-board td small { display: block; }
+  .pp-slots { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .pp-slot { min-height: 68px; }
 }
 
 /* ── Question window (ask.js) ── */
@@ -626,6 +714,7 @@ tr.champion-row { border-left: 0 !important; outline-offset: -2px; }
 .ic-swap { --icon: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M4 8.500h15M15.500 5 19 8.500 15.500 12M20 15.500H5M8.500 12 5 15.500 8.500 19%22/%3E%3C/svg%3E"); }
 .ic-latest { --icon: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M6 5l9 7-9 7zM18.500 5v14%22/%3E%3C/svg%3E"); }
 .ic-scale { --icon: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M12 4v16M8 20h8M5 7h14M5 7l-2.500 7h5zM19 7l-2.500 7h5z%22/%3E%3C/svg%3E"); }
+.ic-plus { --icon: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22%3E%3Cpath d=%22M12 5v14M5 12h14%22/%3E%3C/svg%3E"); }
 .ic-close { --icon: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M6 6l12 12M18 6 6 18%22/%3E%3C/svg%3E"); }
 .ic-filter { --icon: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M4 5h16l-6.200 7.500V19l-3.600-2v-4.500z%22/%3E%3C/svg%3E"); }
 .ic-zoom { --icon: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Ccircle cx=%2210.5%22 cy=%2210.5%22 r=%226.5%22/%3E%3Cpath d=%22M15.500 15.500 20.500 20.500M10.500 8v5M8 10.500h5%22/%3E%3C/svg%3E"); }

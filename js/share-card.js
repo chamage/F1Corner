@@ -1,18 +1,54 @@
 // =============================================
-// PITCORNER — The result of Guess the driver as a picture
-// Shows how it went, never who it was: no names and no numbers from the guesses.
+// PITCORNER — Results of the games as a picture
+// The puzzles show how it went, never the answer: no names and no numbers from the guesses.
 // =============================================
 
-const W = 1080, H = 1350, EDGE = 72; // 4:5, the tallest shape every feed shows uncropped
-const C = { page: '#1b1c20', panel: '#23262b', raised: '#2d3137', line: '#3a3f47', text: '#f5f5f3', soft: '#b3b8c0', red: '#e10600', yes: '#23934f', near: '#c0921a', no: '#444a53' };
+import { textOn } from './utils.js';
+
+const W = 1080, H = 1350, EDGE = 72, INNER = W - 2 * EDGE; // 4:5, the tallest shape every feed shows uncropped
+const C = { page: '#1b1c20', panel: '#23262b', raised: '#2d3137', line: '#3a3f47', text: '#f5f5f3', soft: '#b3b8c0', soft2: '#7b838f', red: '#e10600', yes: '#23934f', near: '#c0921a', no: '#444a53' };
 const HELMET = 'M8 27c0-9.400 7-16 16.500-16C34 11 40 17.500 40 26v5a4 4 0 0 1-4 4H14a6 6 0 0 1-6-6z';
 const VISOR = 'M27 19.500h14.500a1.500 1.500 0 0 1 1.500 1.500v5a1.500 1.500 0 0 1-1.500 1.500H29.500a5 5 0 0 1-5-5.500a2.500 2.500 0 0 1 2.500-2.500z';
 
+const EMBLEM = {
+  helmet(ctx) {
+    ctx.fill(new Path2D(HELMET));
+    ctx.fillStyle = C.soft2;
+    ctx.strokeStyle = C.panel;
+    ctx.lineWidth = 2.4;
+    ctx.stroke(new Path2D(VISOR));
+    ctx.fill(new Path2D(VISOR));
+  },
+  grid(ctx) {
+    for (let i = 0; i < 9; i++) {
+      ctx.fillStyle = [0, 4, 8].includes(i) ? C.soft2 : C.line;
+      ctx.beginPath();
+      ctx.roundRect(12 + (i % 3) * 9.4, 10 + Math.floor(i / 3) * 9.4, 8, 8, 1.4);
+      ctx.fill();
+    }
+  },
+  flag(ctx) {
+    for (let i = 0; i < 20; i++) {
+      ctx.fillStyle = ((i % 5) + Math.floor(i / 5)) % 2 ? C.line : C.soft2;
+      ctx.fillRect(9 + (i % 5) * 6.6, 10 + Math.floor(i / 5) * 6.6, 6.6, 6.6);
+    }
+  },
+  podium(ctx) {
+    [[8, 23, 14, C.line], [20, 13, 24, C.soft2], [32, 27, 10, C.line]].forEach(([x, y, h, color]) => {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.roundRect(x, y, 11, h, [1.6, 1.6, 0, 0]);
+      ctx.fill();
+    });
+  }
+};
+
 /**
- * @param o { labels, rows: [['yes' | 'near' | 'no', ...], ...], total: guesses allowed, won, streak, hint, date }
+ * @param o { title, date, color: of the result, big and small: in the result block, lines: beside it, emblem, cta: bottom line,
+ *   body: one of the functions below, which fills the space from 580 to 1240 }
  * @returns a PNG as a Blob
  */
-export async function drawCard({ labels, rows, total, won, streak, hint, date }) {
+export async function drawCard({ title, date, color, big, small, lines, emblem, body, cta = 'Can you do better?' }) {
   await Promise.all(['500 30px Archivo', '700 30px Archivo', '800 90px Archivo'].map(f => document.fonts.load(f))).catch(() => {});
   const canvas = document.createElement('canvas');
   [canvas.width, canvas.height] = [W, H];
@@ -30,11 +66,18 @@ export async function drawCard({ labels, rows, total, won, streak, hint, date })
     ctx.fillText(words, x, y);
     return ctx.measureText(words).width;
   };
-  const box = (x, y, w, h, r, color) => {
+  const box = (x, y, w, h, r, fill) => {
     ctx.beginPath();
     ctx.roundRect(x, y, w, h, r);
-    ctx.fillStyle = color;
+    ctx.fillStyle = fill;
     ctx.fill();
+  };
+  const outline = (x, y, w, h, r) => {
+    ctx.beginPath();
+    ctx.roundRect(x + 1, y + 1, w - 2, h - 2, r);
+    ctx.strokeStyle = C.raised;
+    ctx.lineWidth = 2;
+    ctx.stroke();
   };
 
   ctx.fillStyle = C.page;
@@ -47,57 +90,102 @@ export async function drawCard({ labels, rows, total, won, streak, hint, date })
   text('Corner', EDGE + 96 + pit, 117, { size: 44, weight: 800, color: '#ff2a22' });
   text(date, W - EDGE, 115, { size: 32, color: C.soft, align: 'right' });
 
-  text('Guess the driver', EDGE, 262, { size: 96, weight: 800, wide: true, fit: W - 2 * EDGE });
+  text(title, EDGE, 262, { size: 96, weight: 800, wide: true, fit: INNER });
 
-  // The result, like a place in the standings, next to a driver nobody can recognise
+  // The result, like a place in the standings
   const top = 312, tall = 230;
   ctx.save();
   ctx.beginPath();
-  ctx.roundRect(EDGE, top, W - 2 * EDGE, tall, 18);
+  ctx.roundRect(EDGE, top, INNER, tall, 18);
   ctx.clip();
   ctx.fillStyle = C.panel;
-  ctx.fillRect(EDGE, top, W - 2 * EDGE, tall);
-  ctx.fillStyle = won ? C.yes : C.red;
+  ctx.fillRect(EDGE, top, INNER, tall);
+  ctx.fillStyle = C[color];
   ctx.fillRect(EDGE, top, 230, tall);
   ctx.translate(W - EDGE - 270, top - 20);
   ctx.scale(5.8, 5.8);
   ctx.fillStyle = C.line;
-  ctx.fill(new Path2D(HELMET));
-  ctx.fillStyle = '#7b838f';
-  ctx.strokeStyle = C.panel;
-  ctx.lineWidth = 2.4;
-  ctx.stroke(new Path2D(VISOR));
-  ctx.fill(new Path2D(VISOR));
+  EMBLEM[emblem](ctx);
   ctx.restore();
-  text(won ? String(rows.length) : 'X', EDGE + 115, top + 142, { size: 140, weight: 800, align: 'center', wide: true });
-  text(`of ${total}`, EDGE + 115, top + 194, { size: 36, weight: 700, align: 'center' });
-  const lines = [won ? `Solved in ${rows.length} ${rows.length === 1 ? 'guess' : 'guesses'}` : 'Not solved today'];
-  if (streak > 1) lines.push(`${streak} days in a row`);
-  if (hint) lines.push('With a hint');
-  const start = top + tall / 2 - (lines.length - 1) * 25 + 15;
-  lines.forEach((l, i) => text(l, EDGE + 266, start + i * 50, i ? { size: 34, color: C.soft } : { size: 44, weight: 750 }));
+  text(String(big), EDGE + 115, top + 142, { size: 140, weight: 800, align: 'center', wide: true, fit: 190 });
+  text(small, EDGE + 115, top + 194, { size: 36, weight: 700, align: 'center', fit: 200 });
+  const said = lines.filter(Boolean), start = top + tall / 2 - (said.length - 1) * 25 + 15;
+  said.forEach((l, i) => text(l, EDGE + 266, start + i * 50, { fit: 422, ...(i ? { size: 34, color: C.soft } : { size: 44, weight: 750 }) }));
 
-  // One row per guess, and empty ones for the guesses that weren't needed
-  const gap = 10, first = 56, wide = (W - 2 * EDGE - first - gap * (labels.length - 1)) / labels.length, y0 = 634, high = 58;
+  body({ ctx, text, box, outline });
+
+  text(cta, EDGE, H - 68, { size: 38, weight: 700 });
+  text('pitcorner.com', W - EDGE, H - 68, { size: 38, weight: 700, align: 'right' });
+  return new Promise((resolve, reject) => canvas.toBlob(b => (b ? resolve(b) : reject(new Error('no picture'))), 'image/png'));
+}
+
+/** One row of coloured tiles per guess, and empty ones for the guesses that weren't needed.
+ * rows: [['yes' | 'near' | 'no', ...], ...]; total: guesses allowed */
+export const tileRows = ({ labels, rows, total, y: y0 = 634 }) => ({ text, box, outline }) => {
+  const gap = 10, first = 56, wide = (INNER - first - gap * (labels.length - 1)) / labels.length, high = 58;
   labels.forEach((l, i) => text(l, EDGE + first + i * (wide + gap) + wide / 2, y0 - 20, { size: 25, color: C.soft, align: 'center' }));
   for (let r = 0; r < total; r++) {
     const y = y0 + r * (high + gap), row = rows[r];
     text(String(r + 1), EDGE + 8, y + 40, { size: 30, weight: 700, color: row ? C.text : C.no });
     labels.forEach((_, i) => {
       const x = EDGE + first + i * (wide + gap);
-      if (row) return box(x, y, wide, high, 9, C[row[i]]);
-      ctx.beginPath();
-      ctx.roundRect(x + 1, y + 1, wide - 2, high - 2, 9);
-      ctx.strokeStyle = C.raised;
-      ctx.lineWidth = 2;
-      ctx.stroke();
+      if (row) box(x, y, wide, high, 9, C[row[i]]);
+      else outline(x, y, wide, high, 9);
     });
   }
+};
 
-  text('Can you do better?', EDGE, H - 68, { size: 38, weight: 700 });
-  text('pitcorner.com', W - EDGE, H - 68, { size: 38, weight: 700, align: 'right' });
-  return new Promise((resolve, reject) => canvas.toBlob(b => (b ? resolve(b) : reject(new Error('no picture'))), 'image/png'));
-}
+/** The F1 grid with its conditions, ticks where a driver was found. filled: nine times true or false */
+export const gridSquares = ({ rows, columns, filled }) => ({ ctx, text, box, outline }) => {
+  const gap = 12, first = 216, wide = (INNER - first - 3 * gap) / 3, high = 168, y0 = 652;
+  columns.forEach((l, i) => text(l, EDGE + first + gap + i * (wide + gap) + wide / 2, y0 - 24, { size: 34, weight: 700, align: 'center', fit: wide - 6 }));
+  rows.forEach((l, r) => text(l, EDGE, y0 + r * (high + gap) + high / 2 + 12, { size: 34, weight: 700, fit: first - 8 }));
+  filled.forEach((on, i) => {
+    const x = EDGE + first + gap + (i % 3) * (wide + gap), y = y0 + Math.floor(i / 3) * (high + gap);
+    if (!on) return outline(x, y, wide, high, 12);
+    box(x, y, wide, high, 12, C.yes);
+    ctx.beginPath();
+    ctx.moveTo(x + wide / 2 - 30, y + high / 2 + 2);
+    ctx.lineTo(x + wide / 2 - 8, y + high / 2 + 24);
+    ctx.lineTo(x + wide / 2 + 32, y + high / 2 - 22);
+    ctx.strokeStyle = C.text;
+    ctx.lineWidth = 12;
+    ctx.lineCap = ctx.lineJoin = 'round';
+    ctx.stroke();
+  });
+};
+
+/** The piece of the track to guess, with the guesses below. piece: from pieceOf() */
+export const trackPiece = ({ piece: { d, box: [x, y, w, h] }, ...tiles }) => tools => {
+  const { ctx, box } = tools, top = 574, tall = 232, scale = Math.min((tall - 48) / h, (INNER - 80) / w);
+  box(EDGE, top, INNER, tall, 18, C.panel);
+  ctx.save();
+  ctx.translate(W / 2 - (x + w / 2) * scale, top + tall / 2 - (y + h / 2) * scale);
+  ctx.scale(scale, scale);
+  ctx.strokeStyle = C.text;
+  ctx.lineWidth = 11 / scale;
+  ctx.lineCap = ctx.lineJoin = 'round';
+  ctx.stroke(new Path2D(d));
+  ctx.restore();
+  tileRows({ ...tiles, y: 864 })(tools);
+};
+
+/** Three drivers like in the standings. list: [{ name, team, color, points }]; result: surnames, once the race is over */
+export const podiumSteps = (list, result = null) => ({ text, box }) => {
+  const gap = 14, high = result ? 176 : 192, y0 = 580;
+  list.forEach(({ name, team, color, points }, i) => {
+    const y = y0 + i * (high + gap), mid = y + high / 2, room = INNER - 176 - (result ? 190 : 40);
+    box(EDGE, y, INNER, high, 16, C.panel);
+    box(EDGE, y, 132, high, [16, 0, 0, 16], color);
+    text(String(i + 1), EDGE + 66, mid + 34, { size: 96, weight: 800, align: 'center', wide: true, color: textOn(color) });
+    text(name, EDGE + 168, mid + (team ? 4 : 18), { size: 56, weight: 750, fit: room });
+    if (team) text(team, EDGE + 168, mid + 50, { size: 32, color: C.soft, fit: room });
+    if (!result) return;
+    box(W - EDGE - 158, y + 22, 136, high - 44, 12, points >= 5 ? C.yes : points ? C.near : C.no);
+    text(points ? `+${points}` : '0', W - EDGE - 90, mid + 22, { size: 62, weight: 800, align: 'center' });
+  });
+  if (result) text(`Result: ${result.join(', ')}`, EDGE, y0 + 3 * (high + gap) + 36, { size: 32, color: C.soft, fit: INNER });
+};
 
 /** A window with the finished card and the ways to pass it on that this device offers */
 export function showCard(blob, { name, text }) {
@@ -108,7 +196,7 @@ export function showCard(blob, { name, text }) {
   box.setAttribute('aria-labelledby', 'sc-title');
   box.innerHTML = `
     <div class="sc-top"><h2 id="sc-title">Share your result</h2><button type="button" class="ask-no">Close</button></div>
-    <img src="${url}" alt="Your result as a picture, without the driver's name" width="${W}" height="${H}">
+    <img src="${url}" alt="Your result as a picture" width="${W}" height="${H}">
     <div class="sc-foot">
       ${canShare ? '<button type="button" data-way="share" class="is-main">Share</button>' : ''}
       ${canCopy ? `<button type="button" data-way="copy" class="${canShare ? '' : 'is-main'}">Copy image</button>` : ''}
