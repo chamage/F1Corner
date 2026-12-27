@@ -1,4 +1,6 @@
 # Collects race results into data/ so visitors load one ready-made file instead of ~190 API requests.
+# The first runs also collect every older season and all session details since 2023; that takes a few runs,
+# because both sources limit requests. After that only new sessions are fetched.
 # New results are committed to main; the host (Cloudflare) then redeploys as it does for any push.
 name: Update season data
 
@@ -23,7 +25,7 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -31,6 +33,16 @@ jobs:
           node-version: 22
       - name: Collect new results
         run: node scripts/build-data.mjs
+      - name: Collect lap times and other details of finished sessions
+        run: node scripts/build-details.mjs
+        env:
+          MAX_MINUTES: 25
+      - name: Collect seasons before 2023 that are still missing
+        run: node scripts/build-old-seasons.mjs
+        env:
+          MAX_MINUTES: 25
+      - name: Collect lap times of races before 2023, once
+        run: node scripts/build-old-laps.mjs
       - name: Look for new driver photos and nationalities
         run: node scripts/build-drivers.mjs
       - name: Save them to the repository

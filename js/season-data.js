@@ -435,6 +435,12 @@ function loadSeasonData(year) {
 
       const hasMissing = !isApiLocked() && (missingSessions.length > 0 || missingQuali.length > 0);
 
+      if (hasMissing && Number(year) <= 2022) {
+        // All results of an old season are already here, so put it together in one go
+        await startBackgroundLoad(year, missingSessions, missingQuali, allRaceSessions, completedSessions, completedQuali, staleRaceFallback);
+        if (seasonCache.has(year)) return seasonCache.get(year);
+      }
+
       if (hasMissing) {
         // Start background fetching of missing sessions asynchronously
         startBackgroundLoad(year, missingSessions, missingQuali, allRaceSessions, completedSessions, completedQuali, staleRaceFallback);
@@ -2092,6 +2098,7 @@ async function startBackgroundLoad(year, missingRaces, missingQualis, allRaceSes
     return;
   }
   runningBackgroundLoads.add(year);
+  const isLocal = Number(year) <= 2022; // nothing to wait for between sessions
   console.log(`[Season] 🚀 Starting background fetcher for season ${year} (${missingRaces.length} races, ${missingQualis.length} qualis missing)`);
 
   try {
@@ -2129,6 +2136,8 @@ async function startBackgroundLoad(year, missingRaces, missingQualis, allRaceSes
       }
 
       if (isApiLocked()) break;
+
+      if (isLocal) continue;
 
       // Trigger update
       await triggerSeasonUpdate(year, allRaceSessions, completedSessions, completedQuali);
@@ -2170,6 +2179,8 @@ async function startBackgroundLoad(year, missingRaces, missingQualis, allRaceSes
       }
 
       if (isApiLocked()) break;
+
+      if (isLocal) continue;
 
       // Trigger update
       await triggerSeasonUpdate(year, allRaceSessions, completedSessions, completedQuali);

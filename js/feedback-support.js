@@ -472,6 +472,10 @@ export function showChangelogModal() {
                 <span>Team cars from 2019 on, in the team pop-ups and the Teams standings.</span>
               </li>
               <li class="changelog-item">
+                <span class="changelog-tag improved">Improved</span>
+                <span>Older seasons and finished races open much faster, lap times and pit stops included, and no longer run into the data providers’ request limits.</span>
+              </li>
+              <li class="changelog-item">
                 <span class="changelog-tag fixed">Fixed</span>
                 <span>Stand-in drivers, such as Câmara and Hirakawa in 2026, now have their nationality and flag.</span>
               </li>

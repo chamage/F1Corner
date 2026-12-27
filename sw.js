@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pitcorner-shell-v163'; // v163: v4.3.0 team cars
+const CACHE_NAME = 'pitcorner-shell-v164'; // v164: v4.3.0 prepared older seasons
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -25,6 +25,8 @@ const STATIC_ASSETS = [
   './js/profile-modal.js',
   './js/race-driver.js',
   './js/driver-photos.js',
+  './js/old-seasons.js',
+  './js/session-details.js',
   './js/weekend-times.js',
   './js/team-profile.js',
   './js/feedback-support.js',
