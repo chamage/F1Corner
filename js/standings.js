@@ -688,7 +688,7 @@ export function setStandingsView(view) {
 export function drawStandingsSparklines(standings, container) {
   if (!standings || !standings.drivers || !container) return;
   standings.drivers.forEach(d => {
-    const canvas = container.querySelector(`#sparkline-driver-${d.name_acronym}`);
+    const canvas = container.querySelector(`#sparkline-driver-${CSS.escape(d.name_acronym)}`);
     if (!canvas) return;
     // Skip if canvas has zero dimensions (still hidden)
     const rect = canvas.getBoundingClientRect();

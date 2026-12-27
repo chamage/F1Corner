@@ -59,7 +59,7 @@ export function renderRaceResults(container, { cache, open, grid, showStandings 
   const climber = order.filter(o => o.status === 'FINISHED' && grid.get(o.driver_number) > o.position)
     .sort((a, b) => (grid.get(b.driver_number) - b.position) - (grid.get(a.driver_number) - a.position))[0];
   // An empty list means nobody recorded it, not that it didn't happen. Only a sprint can go without a stop.
-  const lead = laps?.length && (!old || cache.fullLaps) ? leadStory(placesByLap(laps)).changes : null;
+  const lead = laps?.length && (!old || cache.fullLaps) ? leadStory(placesByLap(laps, cache.intervals || [])).changes : null;
   const stops = pits?.length || (sprint && !old && pits ? 0 : null);
 
   const time = o => {

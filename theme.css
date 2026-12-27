@@ -139,7 +139,7 @@ h1, h2, h3, .section-title, .race-detail-title, .home-title {
   margin-bottom: 36px;
 }
 .tower-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 8px; }
-.tower-head h2, .points-tracker-title h2 { font-size: 1.25rem; font-weight: 750; }
+.tower-head h2, .pr-head h2 { font-size: 1.25rem; font-weight: 750; }
 .tower-list { display: flex; flex-direction: column; gap: 3px; }
 .tower-skeleton { height: 46px; border-radius: 4px; margin: 0; }
 
@@ -246,7 +246,7 @@ h1, h2, h3, .section-title, .race-detail-title, .home-title {
 
 /* One style for every "pick one" control */
 .standings-toggle, .standings-view-toggle, .calendar-filters, .calendar-view-toggle, .calendar-nav-controls,
-.chart-type-toggle, .race-detail-tabs, .dm-tabs {
+.race-detail-tabs, .dm-tabs {
   background: var(--raised) !important;
   border: 0 !important;
   border-radius: 6px !important;
@@ -254,7 +254,7 @@ h1, h2, h3, .section-title, .race-detail-title, .home-title {
   box-shadow: none !important;
 }
 .standings-toggle button, .standings-view-toggle button, .cal-filter-btn, .calendar-view-toggle button, .cal-step-btn, .cal-latest-btn,
-.chart-type-toggle button, .race-detail-tabs button, .dm-tab {
+.race-detail-tabs button, .dm-tab {
   min-height: 38px;
   background: none !important;
   border: 0 !important;
@@ -265,13 +265,13 @@ h1, h2, h3, .section-title, .race-detail-title, .home-title {
   font-weight: 600 !important;
 }
 .standings-toggle button.active, .standings-view-toggle button.active, .cal-filter-btn.active, .calendar-view-toggle button.active,
-.chart-type-toggle button.active, .race-detail-tabs button.active, .dm-tab.active {
+.race-detail-tabs button.active, .dm-tab.active {
   background: var(--text-primary) !important;
   color: var(--page) !important;
 }
 .standings-toggle { margin: 0; }
 
-.standings-search-box, .standings-round-control, .round-selector-group, .tracker-count-select {
+.standings-search-box, .standings-round-control, .round-selector-group {
   background: var(--raised) !important;
   border: 0 !important;
   border-radius: 6px !important;
@@ -283,14 +283,25 @@ h1, h2, h3, .section-title, .race-detail-title, .home-title {
 .round-reset-btn:hover { background: var(--text-primary); color: var(--page); }
 .pos-range { font-size: 0.92rem; font-weight: 600; color: var(--text-primary); white-space: nowrap; }
 .pos-range.is-set { color: var(--text-muted); }
-.tracker-count-select { min-height: 40px; font-size: 0.88rem; }
 
 /* ── Points chart ── */
+.pr-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-bottom: 12px; }
+.pr-head h2, .pr-head .rp-switch { margin: 0; }
+.pr-body[hidden], .pr-head [hidden] { display: none; }
+.rc.pr-body canvas { height: 420px; }
+.rc-picks.is-names button { padding: 0 12px 3px; }
+.pr-led { display: flex; gap: 2px; }
+.pr-led span { display: grid; place-items: center; min-width: 4px; height: 30px; overflow: hidden; background: var(--team); font-size: 0.85rem; font-weight: 700; white-space: nowrap; }
+.pr-led .is-second { background: repeating-linear-gradient(135deg, var(--team) 0 6px, color-mix(in srgb, var(--team) 72%, #000) 6px 12px); }
+.rp-tip small { margin-left: 8px; font-size: 0.78rem; font-weight: 500; color: var(--text-secondary); }
+.rp-tip table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.rp-tip th { padding: 0 0 3px 14px; font-size: 0.75rem; font-weight: 500; text-align: right; color: var(--text-secondary); }
+.rp-tip td { padding: 3px 0 3px 14px; text-align: right; }
+.rp-tip td:first-child { padding-left: 8px; border-left: 4px solid var(--team); }
+.rp-tip td:nth-child(2) { padding-left: 8px; text-align: left; color: var(--text-primary); }
+.rp-tip .is-near td { background: rgba(255, 255, 255, 0.08); }
 .points-tracker-card { margin-top: 0; }
-.points-tracker-chart-container { height: 380px; }
 .chart-tooltip { background: var(--raised) !important; border: 0 !important; }
-.chart-legend-chip { background: var(--raised); border: 0; min-height: 36px; box-shadow: none !important; }
-
 /* ── Races ── */
 .calendar-header-bar { align-items: flex-end; }
 .race-card { flex-basis: 224px; background: var(--panel); border: 0; border-radius: 8px; box-shadow: inset 0 0 0 1px transparent; }
@@ -506,10 +517,10 @@ tr.champion-row { border-left: 0 !important; outline-offset: -2px; }
 .nav-links a.active .ic { background: #ff4a3f; }
 .mobile-bottom-nav .ic { width: 22px; height: 22px; }
 .mobile-bottom-nav a.active .ic { background: #ff4a3f; }
-.tower-head h2, .points-tracker-title h2, .panel-header h3 { display: flex; align-items: center; gap: 9px; }
+.tower-head h2, .pr-head h2, .panel-header h3 { display: flex; align-items: center; gap: 9px; }
 .season-facts dt { display: flex; align-items: center; gap: 9px; }
 .season-facts .ic { color: var(--text-muted); }
-.standings-toggle button, .standings-view-toggle button, .chart-type-toggle button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
+.standings-toggle button, .standings-view-toggle button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
 .cmd-inline-cta, #race-detail-schedule-btn, #race-detail-standings-btn, #race-detail-clear-cache-btn { gap: 8px !important; }
 
 /* Icons that came with coloured decoration: keep the shape, drop the colour */
@@ -801,7 +812,11 @@ tr.champion-row { border-left: 0 !important; outline-offset: -2px; }
 .rg-provisional { margin: 0 0 16px; }
 
 /* ── Lap times and positions ── */
-.rc canvas { display: block; width: 100%; height: 440px; cursor: crosshair; touch-action: pan-y; }
+.rc canvas { display: block; width: 100%; height: 460px; cursor: crosshair; touch-action: pan-y; }
+.rc[data-view="places"] canvas { height: 520px; }
+.rc-note { margin: 8px 0 14px; font-size: 0.88rem; color: var(--text-muted); }
+.rc-check[hidden] { display: none; }
+.rp-tip .is-near { color: var(--text-primary); }
 .rc-picks { display: flex; flex-wrap: wrap; gap: 5px; margin: 10px 0 12px; }
 .rc-picks button { min-width: 58px; min-height: 38px; padding: 0 9px 3px; border: 0; border-bottom: 3px solid transparent; border-radius: 5px; background: var(--raised); color: var(--text-muted); font: 650 0.85rem 'Archivo', sans-serif; cursor: pointer; }
 .rc-picks button:hover { color: var(--text-primary); }
@@ -815,7 +830,7 @@ tr.champion-row { border-left: 0 !important; outline-offset: -2px; }
 .rc-check input { width: 18px; height: 18px; margin: 0; accent-color: var(--f1-red); }
 .rc-options .text-btn { margin-left: auto; min-height: 40px; }
 .rc.is-full { position: fixed; inset: 0; z-index: 10000; display: flex; flex-direction: column; padding: 16px; background: var(--page); }
-.rc.is-full canvas { flex: 1; min-height: 0; height: 0; }
+.rc.is-full canvas { flex: 1; min-height: 0; height: 0 !important; }
 html.rc-open, html.rc-open body { overflow: hidden; }
 .rc-led { display: flex; gap: 2px; height: 18px; }
 .rc-led i { min-width: 3px; background: var(--team); }
@@ -1027,7 +1042,11 @@ button.ro-duel:hover { background: var(--raised); }
   .rg-end { grid-column: 2; grid-row: 2; font-size: 0.8rem; }
   .rg-end + small { grid-row: 3; }
   .rg-off .rg-slot > * { grid-column: 1 / 3; }
-  .rc canvas { height: 330px; }
+  .rc canvas { height: 380px; }
+  .rc.pr-body canvas { height: 340px; }
+  .rc-picks.is-names { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .rc-picks.is-names button { padding: 0 4px 3px; }
+  .rc[data-view="places"] canvas { height: 470px; }
   .rc-picks { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .rc-picks button { min-width: 0; padding: 0 2px 3px; }
   .rc-options { gap: 8px 10px; }

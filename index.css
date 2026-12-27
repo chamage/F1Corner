@@ -954,12 +954,6 @@ h1, h2, h3, h4, h5, h6 {
 
 /* Charts */
 
-.chart-canvas {
-  width: 100%;
-  height: 350px;
-  display: block;
-}
-
 /* Strategy timeline */
 
 /* Overtakes feed */
@@ -1339,13 +1333,6 @@ h1, h2, h3, h4, h5, h6 {
   box-sizing: border-box;
 }
 
-.points-tracker-chart-container {
-  height: 360px;
-  margin-bottom: 8px;
-  position: relative;
-  width: 100%;
-}
-
 .chart-tooltip {
   position: absolute;
   background: var(--panel);
@@ -1404,15 +1391,9 @@ h1, h2, h3, h4, h5, h6 {
     padding: 16px 12px;
     margin-top: 24px;
   }
-  .points-tracker-chart-container {
-    height: 280px;
-  }
 }
 
 @media (max-width: 480px) {
-  .points-tracker-chart-container {
-    height: 240px;
-  }
 }
 
 /* ── Footer Action Buttons ── */
@@ -2136,86 +2117,6 @@ body:has(.driver-modal-overlay.open) .back-to-top-btn {
   filter: invert(1) brightness(1.3);
 }
 
-/* ── Championship Battle Points Tracker Custom Styles ── */
-.chart-type-toggle button {
-  background: none;
-  border: none;
-  color: var(--text-secondary);
-  padding: 4px 12px;
-  border-radius: 8px;
-  font-family: inherit;
-  font-size: 0.74rem;
-  font-weight: 700;
-  cursor: pointer;
-  transition: all 150ms ease;
-  outline: none;
-}
-
-.chart-type-toggle button.active {
-  background: var(--f1-red) !important;
-  color: #ffffff !important;
-  box-shadow: 0 0 8px rgba(225, 6, 0, 0.3) !important;
-}
-
-.chart-type-toggle button:not(.active):hover {
-  color: var(--text-primary);
-  background: rgba(255, 255, 255, 0.03);
-}
-
-.chart-legend-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-family: 'Archivo', sans-serif;
-  font-size: 0.75rem;
-  font-weight: 700;
-  padding: 6px 12px;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.02);
-  border: 1px solid var(--border-subtle);
-  color: var(--text-secondary);
-  cursor: pointer;
-  transition: all 150ms ease;
-  user-select: none;
-  outline: none;
-}
-
-.chart-legend-chip .color-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  display: inline-block;
-  border: 2px solid var(--bg-card);
-  transition: transform 150ms ease;
-}
-
-.chart-legend-chip.active {
-  background: rgba(255, 255, 255, 0.05);
-  border-color: rgba(255, 255, 255, 0.15);
-  color: var(--text-primary);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
-}
-
-.chart-legend-chip.active .color-dot {
-  transform: scale(1.1);
-  border-color: transparent;
-}
-
-.chart-legend-chip:hover {
-  background: rgba(255, 255, 255, 0.06);
-  border-color: rgba(255, 255, 255, 0.12);
-  color: var(--text-primary);
-}
-
-.chart-legend-chip.active:hover {
-  background: rgba(255, 255, 255, 0.08);
-  border-color: rgba(255, 255, 255, 0.2);
-}
-
-.chart-legend-chip:active {
-  transform: scale(0.96);
-}
-
 .panel-header {
   display: flex;
   justify-content: space-between;
@@ -2773,52 +2674,6 @@ body:has(.driver-modal-overlay.open) .back-to-top-btn {
   margin-left: 4px;
   vertical-align: middle;
   
-}
-
-/* ── Points Tracker Header Polish ── */
-.points-tracker-header {
-  font-family: 'Archivo', sans-serif;
-  font-weight: 700;
-  font-size: 1.15rem;
-  margin-bottom: 20px;
-  color: var(--text-primary);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-
-.points-tracker-title {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  font-weight: 800;
-}
-
-.points-tracker-controls {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.tracker-count-select {
-  font-family: inherit;
-  font-size: 0.75rem;
-  padding: 6px 14px;
-  border-radius: 8px;
-  background: var(--bg-tertiary);
-  border: 1px solid var(--border-subtle);
-  color: var(--text-primary);
-  cursor: pointer;
-  outline: none;
-  font-weight: 700;
-  transition: all 150ms ease;
-}
-
-.tracker-count-select:hover {
-  border-color: rgba(255, 255, 255, 0.2);
 }
 
 /* ── Sticky Table Headers for Standings & Race Results ── */
@@ -4621,7 +4476,6 @@ tr:focus-visible { outline-offset: -2px; }
 
   /* Head-to-head: the two drivers face each other instead of stacking */
 
-  .points-tracker-chart-container { height: 300px; }
 }
 
 /* ── Respect "reduce motion" ── */

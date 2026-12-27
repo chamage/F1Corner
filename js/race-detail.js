@@ -1348,11 +1348,25 @@ async function loadAndRenderTelemetry(container) {
   });
 }
 
+/** What the graphs mark besides the laps: safety cars, red flags and pit stops. They come in after the graph is drawn. */
+async function loadMarks() {
+  const cache = raceDataCache, { sessionKey } = cache;
+  const old = getHistoricalDetail(sessionKey);
+  const same = () => raceDataCache === cache && cache.sessionKey === sessionKey;
+  await Promise.all(old
+    ? [old.pits && !cache.fullPits && getHistoricalPits(sessionKey).then(pits => { if (same() && pits) cache.fullPits = pits; })]
+    : [
+      !cache.incidents && getRaceControl({ session_key: sessionKey }).then(list => { if (same()) cache.incidents ||= list; }),
+      !cache.pits && loadPits(sessionKey, true).then(pits => { if (same()) cache.pits ||= pits; })
+    ]
+  ).catch(err => console.warn('[Race Detail] Some marks for the graph are missing:', err));
+}
+
 async function loadAndRenderLapTimes(container) {
   const seen = snapshotView();
   const old = getHistoricalDetail(raceDataCache.sessionKey);
   if (old ? raceDataCache.fullLaps : raceDataCache.laps) {
-    renderLapTimes(container, view());
+    renderLapTimes(container, { ...view(), marks: loadMarks });
     return;
   }
   container.innerHTML = Array(4).fill('<div class="skeleton skeleton-row"></div>').join('');
@@ -1360,8 +1374,9 @@ async function loadAndRenderLapTimes(container) {
     const laps = old ? await loadHistoricalLaps(container, seen) : await loadLaps(raceDataCache.sessionKey, isRaceSession(raceDataCache.currentSessionType));
     if (!isStillOpen(seen)) return;
     raceDataCache.laps = laps;
-    renderLapTimes(container, view());
+    renderLapTimes(container, { ...view(), marks: loadMarks });
   } catch (e) {
+    console.warn('[Race Detail] Lap times could not be shown:', e);
     container.innerHTML = '<div class="no-data"><div class="no-data-text">Lap times could not be loaded. Open this tab again in a minute.</div></div>';
   }
 }
@@ -1370,7 +1385,7 @@ async function loadAndRenderPositions(container) {
   const seen = snapshotView();
   const old = getHistoricalDetail(raceDataCache.sessionKey);
   if (old ? raceDataCache.fullLaps : raceDataCache.laps) {
-    renderPositions(container, { ...view(), grid: computeStartingGridMap() });
+    renderPositions(container, { ...view(), grid: computeStartingGridMap(), marks: loadMarks });
     return;
   }
   container.innerHTML = Array(4).fill('<div class="skeleton skeleton-row"></div>').join('');
@@ -1378,8 +1393,9 @@ async function loadAndRenderPositions(container) {
     const laps = old ? await loadHistoricalLaps(container, seen) : await loadLaps(raceDataCache.sessionKey, isRaceSession(raceDataCache.currentSessionType));
     if (!isStillOpen(seen)) return;
     raceDataCache.laps = laps;
-    renderPositions(container, { ...view(), grid: computeStartingGridMap() });
+    renderPositions(container, { ...view(), grid: computeStartingGridMap(), marks: loadMarks });
   } catch (e) {
+    console.warn('[Race Detail] Positions could not be shown:', e);
     container.innerHTML = '<div class="no-data"><div class="no-data-text">Positions could not be loaded. Open this tab again in a minute.</div></div>';
   }
 }

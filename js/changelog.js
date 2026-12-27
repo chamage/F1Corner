@@ -5,6 +5,12 @@
 
 /** [version, date, lines] */
 export const CHANGELOG = [
+  ["v4.5.0", "December 27, 2026", [
+    "Lap times start with a new graph: how far everyone was behind the leader, lap by lap. Lap times are one tap away, with smoother lines.",
+    "Positions show every driver from the grid to the finish, with a few in colour and the rest in grey. Tap a name to bring it out.",
+    "Both graphs mark pit stops, safety cars and red flags.",
+    "The points graph on Home starts with how far everyone is behind the leader. Point at a race to see what each driver scored there."
+  ]],
   ["v4.4.1", "December 27, 2026", [
     "Standings during a season say in one sentence how many races are left, how many points are still to win and how the title stands.",
     "Team logos in the favorites window, and on Home if you have a favorite team."

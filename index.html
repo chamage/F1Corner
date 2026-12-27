@@ -154,41 +154,8 @@
 
         <div id="cmd-favorites-strip" class="cmd-favorites-strip" style="display:none;"></div>
 
-        <!-- Championship Battle — Points Tracker -->
-        <div class="glass-card reveal points-tracker-card">
-          <div class="points-tracker-header">
-            <div class="points-tracker-title">
-              <h2><i class="ic ic-laps" aria-hidden="true"></i>Points race by race</h2>
-            </div>
-            <div class="points-tracker-controls">
-              <div class="chart-type-toggle">
-                <button id="chart-toggle-drivers" class="active"><i class="ic ic-helmet" aria-hidden="true"></i>Drivers</button>
-                <button id="chart-toggle-constructors"><i class="ic ic-car" aria-hidden="true"></i>Teams</button>
-              </div>
-              <select id="chart-drivers-count" class="tracker-count-select">
-                <option value="5">Top 5</option>
-                <option value="3">Top 3</option>
-                <option value="10">Top 10</option>
-              </select>
-            </div>
-          </div>
-          <div class="points-tracker-chart-container">
-            <canvas class="chart-canvas" id="dashboard-championship-chart" style="width:100%;height:100%;"></canvas>
-          </div>
-          <div id="dashboard-legend-collapsible" style="margin-top:16px; border-top:1px solid var(--border-subtle); padding-top:12px; text-align:left;">
-            <button id="fb-legend-toggle" style="background:none;border:none;width:100%;text-align:left;padding:0;font-family:'Archivo',sans-serif;font-size:0.8rem;font-weight:700;color:var(--text-secondary);margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;outline:none;transition:color var(--transition-fast);">
-              <span style="display:flex;align-items:center;gap:6px;">
-                <i class="ic ic-filter" aria-hidden="true"></i> Choose who to show
-              </span>
-              <span style="display:flex;align-items:center;gap:6px;font-size:0.74rem;color:var(--text-muted);text-transform:none;">
-                <span id="fb-legend-toggle-text">Show</span>
-                <i id="fb-legend-toggle-icon" class="ic ic-chevdown" style="transition:transform var(--transition-base);" aria-hidden="true"></i>
-              </span>
-            </button>
-            <div id="dashboard-chart-legend" style="display:none;flex-wrap:wrap;justify-content:center;gap:10px;padding-top:4px;"></div>
-          </div>
-          <div id="championship-leaders-timeline" style="margin-top:20px;border-top:1px solid var(--border-subtle);padding-top:16px;text-align:left;"></div>
-        </div>
+        <!-- Points race by race, filled by points-race.js -->
+        <div class="glass-card reveal points-tracker-card" id="points-race"></div>
       </div>
     </section>
 

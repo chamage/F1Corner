@@ -60,10 +60,6 @@ export function drawLineChart(canvas, datasets, options = {}) {
     hoveredIndex,
     xLabels,
     endLabels = false,
-    fontSize = 10,
-    yTicks,
-    yFormat,
-    xTicks = 10,
   } = options;
 
   const plotW = W - padLeft - padRight;
@@ -107,34 +103,34 @@ export function drawLineChart(canvas, datasets, options = {}) {
   if (gridLines) {
     ctx.strokeStyle = 'rgba(255,255,255,0.07)';
     ctx.lineWidth = 1;
-    const gridCount = yTicks ? yTicks.length - 1 : 5;
+    const gridCount = 5;
     for (let i = 0; i <= gridCount; i++) {
-      const y = yTicks ? yPos(yTicks[i]) : padTop + (plotH / gridCount) * i;
+      const y = padTop + (plotH / gridCount) * i;
       ctx.beginPath();
       ctx.moveTo(padLeft, y);
       ctx.lineTo(padLeft + plotW, y);
       ctx.stroke();
 
       // Y labels
-      const val = yTicks ? yTicks[i] : invertY
+      const val = invertY
         ? yMin + ((yMax - yMin) / gridCount) * i
         : yMax - ((yMax - yMin) / gridCount) * i;
       ctx.fillStyle = '#9ba1aa';
-      ctx.font = `${fontSize}px Archivo, sans-serif`;
+      ctx.font = '10px Archivo, sans-serif';
       ctx.textAlign = 'right';
       
       const isIntegerOnly = !allVals.some(v => v % 1 !== 0);
       const decimals = yDecimals !== undefined ? yDecimals : (isIntegerOnly ? 0 : 1);
-      ctx.fillText(yFormat ? yFormat(val) : val.toFixed(decimals), padLeft - 8, y + (fontSize > 10 ? 4 : 3));
+      ctx.fillText(val.toFixed(decimals), padLeft - 8, y + 3);
     }
   }
 
   // X axis labels
   if (maxLen > 1) {
     ctx.fillStyle = '#9ba1aa';
-    ctx.font = `${fontSize}px Archivo, sans-serif`;
+    ctx.font = '10px Archivo, sans-serif';
     ctx.textAlign = 'center';
-    const step = Math.max(1, Math.floor(maxLen / xTicks));
+    const step = Math.max(1, Math.floor(maxLen / 10));
     for (let i = 0; i < maxLen; i += step) {
       const labelText = xLabels ? xLabels[i] : (i + 1);
       ctx.fillText(labelText, xPos(i), H - padBottom + 20);

@@ -77,10 +77,11 @@ export function showTip(html, event) {
 }
 
 /**
- * Everyone's place at the end of each lap: Map driver -> [place on lap 1, lap 2, ...], null once they stop.
- * Older races list the places. Newer ones say when each lap began, which gives the order over the line.
+ * When everyone finished each lap, in ms: Map driver -> [lap 1, lap 2, ...], null where unknown.
+ * Newer races say when each lap began, so a lap ends when the next one starts. Older ones only have lap times to add up.
+ * @param official [{ driver_number, gap_to_leader }]: the last lap is timed less exactly than the result, which matters in a photo finish
  */
-export function placesByLap(laps) {
+export function lineTimes(laps, official = []) {
   const byDriver = new Map();
   for (const l of laps || []) {
     if (!(l.lap_number > 0)) continue;
@@ -88,20 +89,36 @@ export function placesByLap(laps) {
     byDriver.get(l.driver_number).set(l.lap_number, l);
   }
   const last = Math.max(0, ...[...byDriver.values()].flatMap(m => [...m.keys()]));
-  const places = new Map([...byDriver.keys()].map(dn => [dn, new Array(last).fill(null)]));
-  const finishedAt = (own, n) => {
-    const lap = own.get(n), next = own.get(n + 1);
-    if (!lap && !next) return null;
-    if (next?.date_start) return Date.parse(next.date_start);
-    return lap?.date_start && lap.lap_duration > 0 ? Date.parse(lap.date_start) + lap.lap_duration * 1000 : null;
-  };
+  const dated = (laps || []).some(l => l.date_start);
+  const times = new Map([...byDriver].map(([dn, own]) => {
+    let sum = 0;
+    return [dn, Array.from({ length: last }, (_, i) => {
+      const lap = own.get(i + 1), next = own.get(i + 2);
+      if (!dated) { sum = lap?.lap_duration > 0 ? sum + lap.lap_duration * 1000 : NaN; return sum || null; }
+      if (!lap && !next) return null;
+      if (next?.date_start) return Date.parse(next.date_start);
+      return lap?.date_start && lap.lap_duration > 0 ? Date.parse(lap.date_start) + lap.lap_duration * 1000 : null;
+    })];
+  }));
+  // The slow lap back to the pits is sometimes listed too, without a time
+  let n = last;
+  while (n && [...times.values()].every(own => own[n - 1] == null)) n--;
+  for (const own of times.values()) own.length = n;
+
+  const gaps = new Map(official.filter(r => typeof r.gap_to_leader === 'number').map(r => [r.driver_number, r.gap_to_leader * 1000]));
+  const winner = [...gaps].find(([, gap]) => gap === 0)?.[0], flag = times.get(winner)?.[n - 1];
+  if (flag) for (const [dn, own] of times) if (gaps.has(dn) && Math.abs(flag + gaps.get(dn) - own[n - 1]) < 500) own[n - 1] = flag + gaps.get(dn);
+  return times;
+}
+
+/** Everyone's place at the end of each lap: Map driver -> [place on lap 1, lap 2, ...], null once they stop. */
+export function placesByLap(laps, official) {
+  const times = lineTimes(laps, official), listed = new Map();
+  for (const l of laps || []) if (l.position) listed.set(`${l.driver_number}|${l.lap_number}`, l.position);
+  const last = [...times.values()][0]?.length || 0;
+  const places = new Map([...times.keys()].map(dn => [dn, new Array(last).fill(null)]));
   for (let n = 1; n <= last; n++) {
-    const over = [];
-    for (const [dn, own] of byDriver) {
-      const listed = own.get(n)?.position;
-      const at = listed || finishedAt(own, n);
-      if (at) over.push([dn, at]);
-    }
+    const over = [...times].map(([dn, own]) => [dn, listed.get(`${dn}|${n}`) || own[n - 1]]).filter(([, at]) => at);
     over.sort((a, b) => a[1] - b[1]).forEach(([dn], i) => { places.get(dn)[n - 1] = i + 1; });
   }
   return places;

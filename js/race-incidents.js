@@ -81,6 +81,15 @@ function mainEvents(cache, list) {
 
 const COVER = { sc: 'Safety car', vsc: 'Virtual safety car', red: 'Red flag' };
 
+/** Laps of a race driven behind a safety car or stopped: [{ kind, lap, until, label }] */
+export function slowedLaps(cache) {
+  const list = [...(cache.incidents || [])].filter(m => m.message).sort((a, b) => new Date(a.date) - new Date(b.date));
+  const last = Math.max(1, ...(cache.laps || []).map(l => l.lap_number || 0));
+  return mainEvents(cache, list).filter(e => COVER[e.kind] && e.lap).map(e => ({
+    kind: e.kind, lap: e.lap, until: Math.min(last, Math.max(e.lap, e.until || last)), label: COVER[e.kind]
+  }));
+}
+
 function sentence(cache, e, race) {
   const who = e.dn !== undefined ? `<strong>${nameOf(cache, e.dn)}</strong>` : '';
   if (e.kind === 'out') return `${who} retired`;

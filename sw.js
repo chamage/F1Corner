@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pitcorner-shell-v168'; // v168: v4.4.1 plainer standings during a season
+const CACHE_NAME = 'pitcorner-shell-v169'; // v169: v4.5.0 new lap time and position graphs
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -22,6 +22,8 @@ const STATIC_ASSETS = [
   './js/race-results.js',
   './js/race-grid.js',
   './js/race-charts.js',
+  './js/race-lines.js',
+  './js/points-race.js',
   './js/race-strategy.js',
   './js/race-overtakes.js',
   './js/race-incidents.js',
