@@ -5,6 +5,10 @@
 
 /** [version, date, lines] */
 export const CHANGELOG = [
+  ["v4.8.1", "December 27, 2026", [
+    "F1 grid: every empty square now says how many drivers you can still name there.",
+    "The picture of a Guess the track result has a proper checkered flag."
+  ]],
   ["v4.8.0", "December 27, 2026", [
     "Three more games join Guess the driver. You find them all on Home.",
     "F1 grid: nine squares a day. Name a driver for each who fits both its row and its column, such as Ferrari and Brazil.",

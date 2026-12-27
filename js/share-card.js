@@ -27,11 +27,25 @@ const EMBLEM = {
       ctx.fill();
     }
   },
+  // Waving on a pole: a flat square of checks looks like a picture that failed to load
   flag(ctx) {
+    ctx.translate(24, 23);
+    ctx.rotate(0.16);
+    ctx.scale(0.84, 0.84);
+    ctx.translate(-24, -23);
+    const wide = 6, high = 5.6, wave = x => 2.6 * Math.sin((x / 30) * Math.PI * 2), x0 = 11, y0 = 9;
     for (let i = 0; i < 20; i++) {
-      ctx.fillStyle = ((i % 5) + Math.floor(i / 5)) % 2 ? C.line : C.soft2;
-      ctx.fillRect(9 + (i % 5) * 6.6, 10 + Math.floor(i / 5) * 6.6, 6.6, 6.6);
+      const x = (i % 5) * wide, y = y0 + Math.floor(i / 5) * high;
+      ctx.beginPath();
+      for (let s = 0; s <= 6; s++) ctx.lineTo(x0 + x + s, y + wave(x + s));
+      for (let s = 6; s >= 0; s--) ctx.lineTo(x0 + x + s, y + high + wave(x + s));
+      ctx.fillStyle = ((i % 5) + Math.floor(i / 5)) % 2 ? C.line : C.text;
+      ctx.fill();
     }
+    ctx.fillStyle = C.soft2;
+    ctx.beginPath();
+    ctx.roundRect(8.4, 6, 2.6, 37, 1.3);
+    ctx.fill();
   },
   podium(ctx) {
     [[8, 23, 14, C.line], [20, 13, 24, C.soft2], [32, 27, 10, C.line]].forEach(([x, y, h, color]) => {

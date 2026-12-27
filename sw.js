@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pitcorner-shell-v173'; // v173: v4.8.0 more games
+const CACHE_NAME = 'pitcorner-shell-v174'; // v174: flag on the track card, answers per grid square
 const STATIC_ASSETS = [
   './',
   './index.html',

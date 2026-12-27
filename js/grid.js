@@ -42,8 +42,12 @@ function squareHtml(grid, today, filled, cell, told) {
     const isNew = today.g.at(-1)[0] === cell && today.fresh;
     return `<td class="is-yes${isNew ? ' is-new' : ''}"><b>${esc(surname(driver))}</b><small>${span({ from: driver.years[0], to: driver.years.at(-1) })}</small></td>`;
   }
-  if (!today.end) return `<td><button type="button" data-do="pick" data-cell="${cell}" aria-label="Name a driver: ${esc(what)}"><i class="ic ic-plus" aria-hidden="true"></i></button></td>`;
-  const all = answersFor(careers, grid, cell), free = all.filter(d => !told.has(d.key)), names = (free.length ? free : all).slice(0, 2);
+  const all = answersFor(careers, grid, cell);
+  if (!today.end) {
+    const used = new Set(filled.values()), left = all.filter(d => !used.has(d.key)).length, words = left ? count(left, 'driver') : 'None left';
+    return `<td><button type="button" data-do="pick" data-cell="${cell}" aria-label="Name a driver: ${esc(what)}. ${left ? `${words} possible` : words}."><i class="ic ic-plus" aria-hidden="true"></i><small>${words}</small></button></td>`;
+  }
+  const free = all.filter(d => !told.has(d.key)), names = (free.length ? free : all).slice(0, 2);
   for (const d of names) told.add(d.key);
   return `<td class="is-missed"><small>${all.length > names.length ? `${all.length} answers, such as` : 'Could be'}</small>${names.map(d => `<button type="button" class="pf-link-btn" data-profile="${esc(d.full_name)}">${esc(surname(d))}</button>`).join('')}</td>`;
 }
@@ -71,7 +75,7 @@ function draw(box, day) {
     </table>
     ${today.end ? endHtml(day, results, filled.size) : `
       <div class="dg-how">
-        <p class="rc-note">Each driver can be used once. A team counts from one race for it, also years ago or with another engine. Results are those since 1950.</p>
+        <p class="rc-note">The number in a square is how many drivers you can still name there. Each driver can be used once. A team counts from one race for it, also years ago or with another engine. Results are those since 1950.</p>
         ${today.g.length ? '<button type="button" class="text-btn" data-do="stop">Give up and see answers</button>' : ''}
       </div>`}`;
 }
