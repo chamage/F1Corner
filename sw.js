@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pitcorner-shell-v170'; // v170: v4.5.1 own track maps on race cards
+const CACHE_NAME = 'pitcorner-shell-v171'; // v171: v4.6.0 all-time comparison
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -34,6 +34,10 @@ const STATIC_ASSETS = [
   './js/track-view.js',
   './js/title-odds.js',
   './js/h2h.js',
+  './js/alltime.js',
+  './js/career-stats.js',
+  './js/career.js',
+  './js/driver-finder.js',
   './js/driver-profile.js',
   './js/highlights.js',
   './js/profile-modal.js',

@@ -47,6 +47,8 @@ jobs:
         run: node scripts/build-old-laps.mjs
       - name: Look for new driver photos and nationalities
         run: node scripts/build-drivers.mjs
+      - name: Work out every driver's career for the all-time comparison
+        run: node scripts/build-careers.mjs
       - name: Save them to the repository
         if: always()
         run: |

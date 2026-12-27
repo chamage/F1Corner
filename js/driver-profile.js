@@ -191,6 +191,7 @@ export function showDriverProfile(driver, standings, raceSessions) {
       </div>
       ${fold('All results', table)}
       ${entered.length ? fold('More numbers', numbers) : ''}
+      ${driver.full_name ? `<p class="pf-careers"><button type="button" class="text-btn" data-profile="${esc(driver.full_name)}">${esc(surname(driver))}'s full career</button> <button type="button" class="text-btn" data-career="${esc(driver.full_name)}">Compare ${esc(surname(driver))} with any driver since 1950</button></p>` : ''}
     `,
     onDriver: acronym => { const d = list.find(x => x.name_acronym === acronym); if (d) open(d); },
     onTeam: name => { const t = (standings?.constructors || []).find(x => x.team_name === name); if (t) showTeamProfile(t, standings); }

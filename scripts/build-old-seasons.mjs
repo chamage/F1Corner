@@ -49,9 +49,15 @@ async function getRaces(year, endpoint, list) {
 }
 
 async function getStandings(year, endpoint, list) {
-  const data = await get(`${year}/${endpoint}.json?limit=100`);
-  const rows = data.StandingsTable.StandingsLists[0]?.[list] || [];
-  if (rows.length !== Number(data.total)) throw new Error(`${year} ${endpoint}: ${rows.length} of ${data.total} rows`);
+  const rows = [];
+  let total = 1;
+  // 1952 and 1953 have more than 100 drivers
+  for (let offset = 0; offset < total; offset += 100) {
+    const data = await get(`${year}/${endpoint}.json?limit=100&offset=${offset}`);
+    total = Number(data.total);
+    rows.push(...(data.StandingsTable.StandingsLists[0]?.[list] || []));
+  }
+  if (rows.length !== total) throw new Error(`${year} ${endpoint}: ${rows.length} of ${total} rows`);
   return rows;
 }
 

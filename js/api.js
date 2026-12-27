@@ -236,7 +236,7 @@ const CONSTRUCTOR_COLORS = {
   'matra': '0055A5'
 };
 
-function getConstructorColor(constructorId, name) {
+export function getConstructorColor(constructorId, name) {
   const cleanId = (constructorId || '').toLowerCase().replace(/[^a-z0-9_]/g, '_');
   if (CONSTRUCTOR_COLORS[cleanId]) return CONSTRUCTOR_COLORS[cleanId];
   

@@ -5,6 +5,14 @@
 
 /** [version, date, lines] */
 export const CHANGELOG = [
+  ["v4.6.0", "December 27, 2026", [
+    "Compare has a new side: All time. Pick any two drivers since 1950 and see titles, wins, podiums, poles and points next to each other.",
+    "Choose the seasons for each driver: whole careers, the years they shared, their best season or any years you like. You can also compare two parts of one driver's career.",
+    "Points use today's system in every era, and shares per race show who did more with fewer races. A graph follows both drivers from race to race.",
+    "One driver, also under Compare, shows a whole career: milestones, longest runs, personal bests, and results by season, team, teammate and Grand Prix.",
+    "Driver pop-ups have links to both.",
+    "The 1952 and 1953 seasons, which were missing from our saved data, are being added."
+  ]],
   ["v4.5.1", "December 27, 2026", [
     "Track maps on the race cards all have the same look now. Madrid has one too, and Kuala Lumpur's fits in with the rest.",
     "Race cards have a new layout with a larger flag and map. They are all the same height, and the winner's bar is in their team's colour.",
@@ -317,8 +325,6 @@ export const ROADMAP = [
     ["Circuit pages", "History, overtaking and lap records for each circuit."]
   ]],
   ["Ideas", [
-    ["Driver careers", "Career results, teams and records for each driver."],
-    ["Compare drivers from any era", "Put any two drivers in F1 history side by side."],
     ["Detailed track maps", "Corners, overtaking zones and speed traps on the map."]
   ]],
   ["Done lately", [

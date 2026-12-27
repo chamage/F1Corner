@@ -333,4 +333,39 @@ export function formatRoundRanges(rounds) {
   return rounds.length === 1 ? `Round ${ranges[0]}` : `Rounds ${ranges.join(', ')}`;
 }
 
+/**
+ * Calculate a distinguished, high-contrast teammate shade when comparing two drivers
+ * from the same constructor so the duel bars and cards show a clear visual split.
+ */
+function getTeammateVariantColor(baseHex) {
+  let hex = (baseHex || '#e10600').replace('#', '');
+  if (hex.length === 3) hex = hex.split('').map(x => x + x).join('');
+  let r = parseInt(hex.substring(0, 2), 16) || 0;
+  let g = parseInt(hex.substring(2, 4), 16) || 0;
+  let b = parseInt(hex.substring(4, 6), 16) || 0;
 
+  const brightness = (r * 299 + g * 587 + b * 114) / 1000;
+
+  if (brightness > 135) {
+    // If team color is light/pastel (Williams light blue, RB white), darken Driver 2
+    r = Math.max(25, Math.round(r * 0.52));
+    g = Math.max(25, Math.round(g * 0.52));
+    b = Math.max(25, Math.round(b * 0.52));
+  } else {
+    // If team color is medium/dark (Ferrari red, Red Bull navy, Aston green), lighten/tint Driver 2
+    r = Math.min(255, Math.round(r + (255 - r) * 0.55));
+    g = Math.min(255, Math.round(g + (255 - g) * 0.55));
+    b = Math.min(255, Math.round(b + (255 - b) * 0.55));
+  }
+
+  const toHex = n => n.toString(16).padStart(2, '0');
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+}
+
+/** The second colour of a comparison: another shade when the two are the same or hard to tell apart.
+ * @param light use this instead of a shade, unless the first is close to grey or white itself */
+export function separateColor(first, second, light = null) {
+  const parts = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+  const [a, b] = [parts(first), parts(second)];
+  return Math.hypot(...a.map((v, i) => v - b[i])) < 60 ? (light && Math.max(...a) - Math.min(...a) > 60 ? light : getTeammateVariantColor(first)) : second;
+}

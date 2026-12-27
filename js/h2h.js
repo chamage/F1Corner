@@ -1,14 +1,17 @@
 // =============================================
-// PITCORNER — Compare two drivers over a season
+// PITCORNER — Compare two drivers over a season, or their careers (alltime.js)
 // Who leads and by how much, the season's totals side by side, then every race and qualifying.
 // Everything comes from the season that is already loaded.
 // =============================================
 
 import { getSeasonData, computeStandingsFromSeason } from './season-data.js';
-import { getTeamColor, $ } from './utils.js';
+import { getTeamColor, separateColor, $ } from './utils.js';
 import { photoAt } from './driver-photos.js';
 import { getFavorites, isFavoriteDriver, isFavoriteTeam } from './favorites.js';
-import { average, count, esc, isFinish, round2, surname } from './profile-modal.js';
+import { average, closeProfile, count, esc, isFinish, round2, surname } from './profile-modal.js';
+import { choice } from './race-parts.js';
+import { showAllTime } from './alltime.js';
+import { showCareer } from './career.js';
 
 let drivers = [];
 let season = null;
@@ -24,8 +27,38 @@ window.addEventListener('pitcorner:favorites-changed', () => {
   if (drivers.length > 1 && $('#h2h-pairs')) drawPairs();
 });
 
+// ── This season, all time or one driver ──
+
+let mode = 'season';
+
+function setMode(next, name = null) {
+  mode = next;
+  document.querySelectorAll('#h2h-mode button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.choose === mode)));
+  $('#h2h-content').hidden = mode !== 'season';
+  $('#h2h-alltime').hidden = mode !== 'all';
+  $('#h2h-career').hidden = mode !== 'one';
+  $('#h2h > .section-title').textContent = mode === 'one' ? 'Driver career' : 'Compare drivers';
+  if (mode === 'all') showAllTime($('#h2h-alltime'), name);
+  if (mode === 'one') showCareer($('#h2h-career'), name);
+}
+
+document.addEventListener('click', e => {
+  const chosen = e.target.closest('#h2h-mode [data-choose]');
+  if (chosen) return setMode(chosen.dataset.choose);
+  // Links in the driver pop-ups
+  if (e.target.closest('[data-compare]')) return setMode('season');
+  const link = e.target.closest('[data-career], [data-profile]');
+  if (!link) return;
+  closeProfile();
+  window.location.hash = '#h2h';
+  if (link.dataset.profile) setMode('one', link.dataset.profile);
+  else setMode('all', link.dataset.career);
+  window.scrollTo({ top: 0, behavior: 'instant' });
+});
+
 export async function initH2H(year) {
   const id = ++loadId;
+  $('#h2h-mode').innerHTML = choice('What to show', [['season', `${year} season`], ['all', 'All time'], ['one', 'One driver']], mode);
   const container = $('#h2h-content');
   // The season may still be filling up: this runs again then, so keep what the visitor picked
   const isRefresh = shownYear === year;
@@ -154,7 +187,7 @@ function weekends(a, b) {
 function draw() {
   const [a, b] = picked.map(byCode);
   const colors = [getTeamColor(a.team_colour), getTeamColor(b.team_colour)];
-  if (colors[0].toLowerCase() === colors[1].toLowerCase()) colors[1] = getTeammateVariantColor(colors[0]);
+  colors[1] = separateColor(colors[0], colors[1]);
   document.querySelectorAll('.hc-pick').forEach((box, i) => {
     const d = [a, b][i];
     box.style.setProperty('--team', colors[i]);
@@ -233,33 +266,4 @@ function draw() {
         </div>
       </div>
     </div>`;
-}
-
-/**
- * Calculate a distinguished, high-contrast teammate shade when comparing two drivers
- * from the same constructor so the duel bars and cards show a clear visual split.
- */
-function getTeammateVariantColor(baseHex) {
-  let hex = (baseHex || '#e10600').replace('#', '');
-  if (hex.length === 3) hex = hex.split('').map(x => x + x).join('');
-  let r = parseInt(hex.substring(0, 2), 16) || 0;
-  let g = parseInt(hex.substring(2, 4), 16) || 0;
-  let b = parseInt(hex.substring(4, 6), 16) || 0;
-
-  const brightness = (r * 299 + g * 587 + b * 114) / 1000;
-
-  if (brightness > 135) {
-    // If team color is light/pastel (Williams light blue, RB white), darken Driver 2
-    r = Math.max(25, Math.round(r * 0.52));
-    g = Math.max(25, Math.round(g * 0.52));
-    b = Math.max(25, Math.round(b * 0.52));
-  } else {
-    // If team color is medium/dark (Ferrari red, Red Bull navy, Aston green), lighten/tint Driver 2
-    r = Math.min(255, Math.round(r + (255 - r) * 0.55));
-    g = Math.min(255, Math.round(g + (255 - g) * 0.55));
-    b = Math.min(255, Math.round(b + (255 - b) * 0.55));
-  }
-
-  const toHex = n => n.toString(16).padStart(2, '0');
-  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
 }

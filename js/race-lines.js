@@ -21,6 +21,7 @@ function spread(labels, gap, top, bottom) {
  *   from, to: first and last point shown, xTicks: [[point, label]], yTicks: [[value, label]],
  *   bands: [{ from, to, kind, label }], names: both ends carry a name and a place, join: draw across missing points,
  *   dotted: single points matter more than the line, so everyone gets them,
+ *   outside: a name with no room next to the end of its line goes to the right of the graph,
  *   padLeft, padRight, hover: point under the pointer }
  * @returns { pointAt(x), nearest(x, y) } to find what is under the pointer
  */
@@ -133,6 +134,8 @@ export function drawRaceLines(canvas, o) {
     if (o.names && first === o.from) starts.push({ y: y(line.data[first]), line, text: line.code, place: line.data[first] });
     if (last === o.to) {
       if (line.lit || (at >= top - 1 && at <= bottom + 1)) ends.push({ y: at, line, text: line.code, place: line.data[last] });
+    } else if (o.outside && x(last) + 80 > right) {
+      ends.push({ y: at, line, text: line.code });
     } else if ((line.lit || o.names) && at >= top && at <= bottom) {
       if (beside.some(b => Math.abs(b.x - x(last)) < 32 && Math.abs(b.y - at) < 11)) continue;
       beside.push({ x: x(last), y: at });
