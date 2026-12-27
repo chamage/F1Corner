@@ -5,6 +5,10 @@
 
 /** [version, date, lines] */
 export const CHANGELOG = [
+  ["v4.4.1", "December 27, 2026", [
+    "Standings during a season say in one sentence how many races are left, how many points are still to win and how the title stands.",
+    "Team logos in the favorites window, and on Home if you have a favorite team."
+  ]],
   ["v4.4.0", "December 27, 2026", [
     "Race pages have a new layout. The title, weather and sessions take much less room, and on a phone the results show place, name, time and points at a glance.",
     "Incidents start with what mattered: safety cars, red flags, retirements and penalties on a strip of the race. Every message is still there, folded below.",

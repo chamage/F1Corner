@@ -73,23 +73,6 @@ function buildPinnedStandingsBarHTML(standings, isConstructors = false) {
   }
 }
 
-function buildHistoricalNoticeBannerHTML(standings) {
-  if (!standings || !standings.isHistoricalRound || !standings.selectedMeeting) return '';
-  const m = standings.selectedMeeting;
-  const circuit = m.circuit_short_name || 'Grand Prix';
-  return `
-    <div class="standings-historical-banner">
-      <div class="historical-banner-left">
-        <i class="ic ic-history" aria-hidden="true"></i>
-        <span>Standings as of <strong>Round ${standings.currentRound}: ${circuit} GP</strong> (${standings.currentRound} of ${standings.totalRounds} completed races)</span>
-      </div>
-      <button class="historical-reset-btn" id="standings-historical-banner-reset" title="Show current/latest standings">
-        <i class="ic ic-latest" aria-hidden="true"></i> View Latest Standings
-      </button>
-    </div>
-  `;
-}
-
 function buildDataNoticeHTML(standings) {
   if (standings.isPreliminary) {
     return `<div class="standings-notice" role="status"><i class="ic ic-signal" aria-hidden="true"></i><span><strong>Partial standings.</strong> ${standings.syncDone} of ${standings.syncTotal} sessions loaded, the rest are on their way.</span></div>`;
@@ -116,74 +99,41 @@ function getPositionChangeHTML(change) {
   return '';
 }
 
-function buildStandingsOutlookBannerHTML(standings, isConstructors = false) {
-  if (!standings || standings.isFinished || standings.isPreliminary) return '';
+/** Which race this table stops at, what is still to win and how the title stands, in one or two sentences */
+function buildSituationHTML(standings, isConstructors = false) {
+  const past = Boolean(standings.isHistoricalRound && standings.selectedMeeting);
+  const place = standings.selectedMeeting?.circuit_short_name || `round ${standings.currentRound}`;
   const maxPts = isConstructors ? standings.maxRemainingConstructorPoints : standings.maxRemainingDriverPoints;
-  if (!maxPts || maxPts <= 0) return '';
+  const races = standings.remainingGPs || 0, sprints = standings.remainingSprints || 0;
+  if (standings.isFinished || standings.isPreliminary || !(maxPts > 0) || !(races + sprints)) {
+    return past ? `<p class="tl-headline">Standings after <strong>${place}</strong>.</p>` : '';
+  }
 
-  const remGPs = standings.remainingGPs || 0;
-  const remSprints = standings.remainingSprints || 0;
-  if (remGPs === 0 && remSprints === 0) return '';
+  const some = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  const left = [races && some(races, 'race'), sprints && some(sprints, 'sprint')].filter(Boolean).join(' and ');
+  const verb = races + sprints === 1 ? (past ? 'was' : 'is') : (past ? 'were' : 'are');
 
-  const parts = [];
-  if (remGPs > 0) parts.push(`${remGPs} GP${remGPs !== 1 ? 's' : ''}`);
-  if (remSprints > 0) parts.push(`${remSprints} Sprint${remSprints !== 1 ? 's' : ''}`);
-  const eventsText = `${parts.join(' + ')} left`;
+  const [first, second] = (isConstructors ? standings.constructors : standings.drivers) || [];
+  const name = first && `<strong>${isConstructors ? first.team_name : first.full_name}</strong>`;
+  const gap = first && second ? Math.round((first.points - second.points) * 100) / 100 : 0;
+  const won = isConstructors ? standings.hasConstructorsTitle && standings.constructorClinched : standings.driverClinched;
+  const title = won ? ` ${name} ${past ? 'had' : 'has'} already won the title.` : gap > 0 ? ` ${name} ${past ? 'led' : 'leads'} by ${some(gap, 'point')}.` : '';
 
   const sc = standings.scoringInfo || {};
-  const breakdownParts = [];
-  if (remGPs > 0) {
-    const perGp = isConstructors ? (sc.maxConstructorPointsPerGP || 43) : (sc.maxPointsPerGP || 25);
-    breakdownParts.push(`${perGp}/GP${sc.awardFastestLap ? ' (incl. FL)' : ''}`);
-  }
-  if (remSprints > 0) {
-    const perSp = isConstructors ? (sc.maxConstructorSprintPoints || 15) : (sc.maxSprintPoints || 8);
-    if (perSp > 0) breakdownParts.push(`${perSp}/Sprint`);
-  }
-  if (sc.doublePointsFinal) {
-    breakdownParts.push('2× Finale');
-  }
-
+  const perRace = isConstructors ? sc.maxConstructorPointsPerGP || 43 : sc.maxPointsPerGP || 25;
+  const perSprint = isConstructors ? sc.maxConstructorSprintPoints || 15 : sc.maxSprintPoints || 8;
+  const detail = [races && `${perRace} for a race`, sprints && `${perSprint} for a sprint`].filter(Boolean).join(', ');
   return `
-    <div class="standings-outlook-bar">
-      <div class="outlook-bar-left">
-        <i class="ic ic-flag outlook-bar-icon" aria-hidden="true"></i>
-        <span><strong>${eventsText}</strong> this season</span>
-      </div>
-      <div class="outlook-bar-right">
-        <span class="outlook-max-pill">Up to <strong>${maxPts} points</strong> still to win</span>
-        ${breakdownParts.length > 0 ? `<span class="outlook-breakdown">${breakdownParts.join(' · ')}</span>` : ''}
-      </div>
-    </div>
-  `;
+    <p class="tl-headline" title="At most ${detail}${sc.doublePointsFinal ? '. The last race counts double' : ''}">${past ? `After <strong>${place}</strong> there` : 'There'} ${verb} <strong>${left}</strong> left, with up to <strong>${maxPts} points</strong> still to win.${title}</p>`;
 }
 
+/** The places someone can still finish the season in */
 function getPossiblePositionBadgeHTML(item, pos) {
-  const best = item.bestPos ?? pos;
-  const worst = item.worstPos ?? pos;
-  const maxPts = item.maxPossiblePoints ?? item.points;
-
-  if (best === worst) {
-    return `<span class="pos-range-pill locked ${best === 1 ? 'title-locked' : ''}" title="Will finish P${best}, whatever happens. Most points possible: ${maxPts}"><i class="ic ic-lock" aria-hidden="true"></i> P${best}</span>`;
-  }
-
-  const canGain = Math.max(0, pos - best);
-  const canLose = Math.max(0, worst - pos);
-  const stateClass = best === 1
-    ? 'contender'
-    : (canGain > 0 && canLose === 0 ? 'upward' : (canGain === 0 && canLose > 0 ? 'at-risk' : ''));
-
-  const gainNote = canGain > 0 ? `can still gain ${canGain}` : 'cannot move up';
-  const loseNote = canLose > 0 ? `can still lose ${canLose}` : 'cannot drop';
-  const tooltip = `Best: P${best} • Worst: P${worst} • Most points possible: ${maxPts} (${gainNote}, ${loseNote})`;
-
-  return `
-    <span class="pos-range-pill ${stateClass}" title="${tooltip}">
-      ${best === 1 ? '<i class="ic ic-trophy pos-range-trophy" aria-hidden="true"></i>' : ''}
-      <span class="pos-range-text">P${best}–P${worst}</span>
-      <span class="pos-range-deltas">${canGain > 0 ? `<span class="delta-up">↑${canGain}</span>` : ''}${canLose > 0 ? `<span class="delta-down">↓${canLose}</span>` : ''}</span>
-    </span>
-  `;
+  const best = item.bestPos ?? pos, worst = item.worstPos ?? pos;
+  const most = `At most ${item.maxPossiblePoints ?? item.points} points.`;
+  return best === worst
+    ? `<span class="pos-range is-set" title="Will finish P${best}, whatever happens. ${most}"><i class="ic ic-lock" aria-hidden="true"></i> P${best}</span>`
+    : `<span class="pos-range" title="Can finish anywhere from P${best} to P${worst}. ${most}">P${best}–P${worst}</span>`;
 }
 
 /**
@@ -193,9 +143,8 @@ export function renderDriverStandings(standings, container) {
   const maxPoints = standings.drivers.length > 0 ? standings.drivers[0].points : 1;
   const showRange = !standings.isFinished && !standings.isPreliminary && (standings.maxRemainingDriverPoints || 0) > 0;
 
-  let html = buildHistoricalNoticeBannerHTML(standings);
-  html += buildDataNoticeHTML(standings);
-  html += buildStandingsOutlookBannerHTML(standings, false);
+  let html = buildDataNoticeHTML(standings);
+  html += buildSituationHTML(standings, false);
   html += buildPinnedStandingsBarHTML(standings, false);
   html += `
     <div style="overflow-x:auto;">
@@ -206,7 +155,7 @@ export function renderDriverStandings(standings, container) {
           <th>Driver</th>
           <th style="width:80px">Points</th>
           <th class="col-pts-bar" style="width:120px"></th>
-          ${showRange ? '<th class="col-pos-range" style="width:118px;text-align:center;" title="Mathematically achievable finishing positions">Possible</th>' : ''}
+          ${showRange ? '<th class="col-pos-range" style="width:118px;text-align:center;" title="Where they can still finish the season">Possible</th>' : ''}
           <th class="col-wins" style="width:60px;text-align:center;">Wins</th>
           <th class="col-podiums" style="width:70px;text-align:center;">Podiums</th>
           <th class="col-trend" style="width:80px">Trend</th>
@@ -249,7 +198,7 @@ export function renderDriverStandings(standings, container) {
                 <button type="button" class="row-fav-star-btn ${isFavDriver ? 'active' : ''}" data-fav-driver-btn="${d.name_acronym}" title="${isFavDriver ? 'Unpin Favorite Driver' : 'Pin as Favorite Driver'}" aria-label="Toggle favorite driver">
                   <i class="ic ic-${isFavDriver ? 'starred' : 'star'}" aria-hidden="true"></i>
                 </button>
-                ${isChampion ? `<span class="champion-badge ${!standings.isFinished ? 'clinched' : ''}" title="${standings.isFinished ? 'World Champion' : 'Mathematically Secured Title'}"><i class="ic ic-crown" aria-hidden="true"></i> <span class="badge-text">${standings.isFinished ? 'Champion' : 'Clinched'}</span></span>` : ''}
+                ${isChampion ? `<span class="champion-badge ${!standings.isFinished ? 'clinched' : ''}" title="${standings.isFinished ? 'World Champion' : 'Has already won the title'}"><i class="ic ic-crown" aria-hidden="true"></i> <span class="badge-text">${standings.isFinished ? 'Champion' : 'Clinched'}</span></span>` : ''}
               </div>
               <div class="driver-team">${d.team_name}</div>
             </div>
@@ -271,11 +220,6 @@ export function renderDriverStandings(standings, container) {
 
   html += '</tbody></table></div>';
   container.innerHTML = html;
-
-  const historicalResetBtn = container.querySelector('#standings-historical-banner-reset');
-  if (historicalResetBtn) {
-    historicalResetBtn.addEventListener('click', () => setStandingsRound(null));
-  }
 
   container.querySelector('[data-pinned-driver]')?.addEventListener('click', (e) => {
     const acr = e.currentTarget.dataset.pinnedDriver;
@@ -345,9 +289,8 @@ export function renderConstructorStandings(standings, container) {
   const maxPoints = standings.constructors.length > 0 ? standings.constructors[0].points : 1;
   const showRange = !standings.isFinished && !standings.isPreliminary && (standings.maxRemainingConstructorPoints || 0) > 0;
 
-  let html = buildHistoricalNoticeBannerHTML(standings);
-  html += buildDataNoticeHTML(standings);
-  html += buildStandingsOutlookBannerHTML(standings, true);
+  let html = buildDataNoticeHTML(standings);
+  html += buildSituationHTML(standings, true);
   html += buildPinnedStandingsBarHTML(standings, true);
   html += `
     <div style="overflow-x:auto;">
@@ -358,7 +301,7 @@ export function renderConstructorStandings(standings, container) {
           <th>Team</th>
           <th style="width:80px">Points</th>
           <th class="col-pts-bar" style="width:180px"></th>
-          ${showRange ? '<th class="col-pos-range" style="width:118px;text-align:center;" title="Mathematically achievable finishing positions">Possible</th>' : ''}
+          ${showRange ? '<th class="col-pos-range" style="width:118px;text-align:center;" title="Where they can still finish the season">Possible</th>' : ''}
           <th class="col-wins" style="width:60px;text-align:center;">Wins</th>
           <th class="col-team-drivers" style="width:160px">Drivers</th>
         </tr>
@@ -400,7 +343,7 @@ export function renderConstructorStandings(standings, container) {
                 <button type="button" class="row-fav-star-btn ${isFavConstructor ? 'active' : ''}" data-fav-team-btn="${t.team_name}" title="${isFavConstructor ? 'Unpin Favorite Team' : 'Pin as Favorite Team'}" aria-label="Toggle favorite constructor">
                   <i class="ic ic-${isFavConstructor ? 'starred' : 'star'}" aria-hidden="true"></i>
                 </button>
-                ${isChampion ? `<span class="champion-badge constructor ${!standings.isFinished ? 'clinched' : ''}" title="${standings.isFinished ? 'World Constructor Champion' : 'Mathematically Secured Title'}"><i class="ic ic-trophy" aria-hidden="true"></i> <span class="badge-text">${standings.isFinished ? 'Champion' : 'Clinched'}</span></span>` : ''}
+                ${isChampion ? `<span class="champion-badge constructor ${!standings.isFinished ? 'clinched' : ''}" title="${standings.isFinished ? 'World Constructor Champion' : 'Has already won the title'}"><i class="ic ic-trophy" aria-hidden="true"></i> <span class="badge-text">${standings.isFinished ? 'Champion' : 'Clinched'}</span></span>` : ''}
               </div>
             </div>
           </div>
@@ -425,11 +368,6 @@ export function renderConstructorStandings(standings, container) {
 
   html += '</tbody></table></div>';
   container.innerHTML = html;
-
-  const historicalResetBtn = container.querySelector('#standings-historical-banner-reset');
-  if (historicalResetBtn) {
-    historicalResetBtn.addEventListener('click', () => setStandingsRound(null));
-  }
 
   container.querySelector('[data-pinned-team]')?.addEventListener('click', (e) => {
     const tName = e.currentTarget.dataset.pinnedTeam;

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pitcorner-shell-v167'; // v167: v4.4.0 new race page and Compare
+const CACHE_NAME = 'pitcorner-shell-v168'; // v168: v4.4.1 plainer standings during a season
 const STATIC_ASSETS = [
   './',
   './index.html',

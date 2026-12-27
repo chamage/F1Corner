@@ -6,7 +6,7 @@
 import { getMeetings, getOvertakes } from './api.js';
 import { getSeasonData, computeStandingsFromSeason } from './season-data.js';
 import { cleanExternalData, isPast, isThisWeek, formatDateRange, formatLapTime, getTeamColor, $, textOn } from './utils.js';
-import { photoAt } from './driver-photos.js';
+import { logoOf, photoAt } from './driver-photos.js';
 import { drawLineChart, withTeammateDashes } from './charts.js';
 import { showWeekendTimes } from './weekend-times.js';
 import { showDriverProfile } from './driver-profile.js';
@@ -116,10 +116,12 @@ function renderCommandFavorites(ctx) {
       const gapStr = pos === 1 ? 'Leading' : formatPointsDiff(leaderPts, t.points);
       const driversLine = (t.drivers || []).map(dr => `${dr.name} (${dr.points})`).join(' · ');
 
+      const logo = logoOf(t.team_name, standings.year, 40);
       cards.push(`
         <div class="cmd-fav-card" data-fav-open-team="${t.team_name}" style="--fav-accent:${color}" title="Click to open ${t.team_name} profile">
           <div class="cmd-fav-card-glow" style="background:${color}"></div>
-          <span class="cmd-fav-team-emblem" style="background:${color}20;border-color:${color}66;color:${color}">
+          ${logo ? `<img class="team-row-logo${logo.white ? ' is-white' : ''}" style="--team:${color}" src="${logo.url}" alt="" loading="lazy" data-img-error="next">` : ''}
+          <span class="cmd-fav-team-emblem" style="${logo ? 'display:none;' : ''}background:${color}20;border-color:${color}66;color:${color}">
             <i class="ic ic-car" aria-hidden="true"></i>
           </span>
           <div class="cmd-fav-card-main">

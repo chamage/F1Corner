@@ -279,6 +279,10 @@ h1, h2, h3, .section-title, .race-detail-title, .home-title {
 }
 .standings-round-control { padding: 0 0 0 12px; }
 .standings-search-box { min-height: 44px; }
+.round-reset-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 0; border-radius: 5px; background: var(--line); color: var(--text-primary); font: 650 0.85rem 'Archivo', sans-serif; cursor: pointer; }
+.round-reset-btn:hover { background: var(--text-primary); color: var(--page); }
+.pos-range { font-size: 0.92rem; font-weight: 600; color: var(--text-primary); white-space: nowrap; }
+.pos-range.is-set { color: var(--text-muted); }
 .tracker-count-select { min-height: 40px; font-size: 0.88rem; }
 
 /* ── Points chart ── */
@@ -589,6 +593,8 @@ tr.champion-row { border-left: 0 !important; outline-offset: -2px; }
 }
 .pm-fl-icon { color: #c084fc; }
 .fav-pick-team-icon .ic { font-size: 1.15rem; }
+.fav-pick-card .team-row-logo { width: 36px; height: 36px; padding: 4px; }
+.cmd-fav-card .team-row-logo { width: 44px; height: 44px; padding: 5px; }
 .best-dot { display: inline-block; width: 0.6em; height: 0.6em; margin-left: 2px; border-radius: 50%; background: #c084fc; }
 .best-dot.own { background: #2ecc71; }
 .round-control-label .ic { color: inherit; }
@@ -1045,4 +1051,18 @@ button.ro-duel:hover { background: var(--raised); }
   .hc-pick { display: grid; justify-items: center; padding-top: 6px; }
   .hc-pick select { width: 100%; height: 44px; padding: 0 4px; font-size: 0.92rem !important; text-align: center; text-align-last: center; }
   .nl { padding: 20px 16px 24px; }
+}
+
+/* ── Standings after an earlier race, on a phone ── */
+@media (max-width: 600px) {
+  /* With a race picked the picker needs the whole row */
+  .standings-toolbar-right:has(.round-reset-btn:not([style*="none"])) { grid-template-columns: minmax(0, 1fr); }
+  .round-reset-btn { min-height: 40px; }
+  .standings-table .col-pos-range { width: auto !important; padding-left: 2px !important; padding-right: 2px !important; }
+  .standings-table:has(.pos-range) :is(th, td) { padding-left: 4px !important; padding-right: 4px !important; }
+  .standings-table:has(.pos-range) .col-wins { display: none; }
+  .standings-table:has(.pos-range) th { width: auto !important; }
+  .standings-table:has(.pos-range) :is(.driver-cell, .driver-name) { gap: 6px !important; }
+  .standings-table:has(.pos-range) .team-row-logo { width: 28px; height: 28px; }
+  .pos-range { font-size: 0.85rem; }
 }

@@ -5,7 +5,7 @@
 
 import { getSeasonData, computeStandingsFromSeason } from './season-data.js';
 import { getTeamColor, getDriverFlagImg } from './utils.js';
-import { photoAt } from './driver-photos.js';
+import { logoOf, photoAt } from './driver-photos.js';
 
 const STORAGE_KEY = 'pitcorner_favorites_v1';
 
@@ -252,19 +252,21 @@ function renderFavoritesModalBody() {
       : constructors;
 
     if (filteredTeams.length === 0) {
-      listHtml = `<div class="fav-empty-list">No constructors matching "${escapeAttr(activeModalSearch)}" in ${activeModalYear}.</div>`;
+      listHtml = `<div class="fav-empty-list">No teams matching "${escapeAttr(activeModalSearch)}" in ${activeModalYear}.</div>`;
     } else {
       listHtml = `<div class="fav-picker-grid teams">
         ${filteredTeams.map(t => {
           const isPinned = isFavoriteTeam(t.team_name);
           const color = getTeamColor(t.team_colour);
           const rank = constructors.indexOf(t) + 1;
+          const logo = logoOf(t.team_name, activeModalYear, 40);
           const driverLine = (t.drivers || []).map(dr => dr.name).join(' · ');
 
           return `
             <button type="button" class="fav-pick-card ${isPinned ? 'pinned' : ''}" data-pick-team="${escapeAttr(t.team_name)}" style="--pick-color:${color}">
               <span class="fav-pick-bar" style="background:${color}"></span>
-              <span class="fav-pick-team-icon" style="background:${color}1f;border-color:${color}55;color:${color}">
+              ${logo ? `<img class="team-row-logo${logo.white ? ' is-white' : ''}" style="--team:${color}" src="${logo.url}" alt="" loading="lazy" data-img-error="next">` : ''}
+              <span class="fav-pick-team-icon" style="${logo ? 'display:none;' : ''}background:${color}1f;border-color:${color}55;color:${color}">
                 <i class="ic ic-car" aria-hidden="true"></i>
               </span>
               <div class="fav-pick-info">
@@ -309,7 +311,7 @@ function renderFavoritesModalBody() {
         </div>
         <div class="fav-search-wrap">
           <i class="ic ic-search" aria-hidden="true"></i>
-          <input type="text" id="fav-modal-search" placeholder="Search ${activeModalTab === 'drivers' ? 'driver or team' : 'constructor'}..." value="${escapeAttr(activeModalSearch)}" autocomplete="off">
+          <input type="text" id="fav-modal-search" placeholder="Search ${activeModalTab === 'drivers' ? 'driver or team' : 'team or driver'}..." value="${escapeAttr(activeModalSearch)}" autocomplete="off">
         </div>
       </div>
 
