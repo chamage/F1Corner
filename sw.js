@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pitcorner-shell-v174'; // v174: flag on the track card, answers per grid square
+const CACHE_NAME = 'pitcorner-shell-v175'; // v175: space between driver and team in the podium picker
 const STATIC_ASSETS = [
   './',
   './index.html',
