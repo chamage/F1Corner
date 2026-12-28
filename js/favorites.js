@@ -14,6 +14,7 @@ let favState = loadFromStorage();
 let favOverlay = null;
 let activeModalYear = null;
 let activeModalStandings = null;
+let emptySeason = null; // the season that was asked for, when the list is from the one before it
 let activeModalTab = 'drivers'; // 'drivers' | 'teams'
 let activeModalSearch = '';
 
@@ -292,7 +293,7 @@ function renderFavoritesModalBody() {
           <span class="fav-modal-badge"><i class="ic ic-starred" aria-hidden="true"></i></span>
           <div>
             <h2>Choose favorites</h2>
-            <p>Your driver and team are highlighted across the site.</p>
+            <p>Your driver and team are highlighted across the site.${emptySeason ? ` ${emptySeason} has no results yet, so this list is from ${activeModalYear}.` : ''}</p>
           </div>
         </div>
         <div class="fav-active-strip">
@@ -378,6 +379,7 @@ export async function openFavoritesModal(year, initialTab = null) {
   const overlay = ensureFavoritesOverlay();
   const modal = document.getElementById('favorites-modal');
   activeModalYear = year;
+  emptySeason = null;
   if (initialTab === 'drivers' || initialTab === 'teams') {
     activeModalTab = initialTab;
   }
@@ -397,8 +399,13 @@ export async function openFavoritesModal(year, initialTab = null) {
   overlay.classList.add('open');
 
   try {
-    const seasonData = await getSeasonData(year);
-    activeModalStandings = computeStandingsFromSeason(seasonData);
+    activeModalStandings = computeStandingsFromSeason(await getSeasonData(year));
+    if (!activeModalStandings.drivers?.length) {
+      // Before the first race of a season, choose from the one before it
+      emptySeason = year;
+      activeModalYear = year - 1;
+      activeModalStandings = computeStandingsFromSeason(await getSeasonData(year - 1));
+    }
     renderFavoritesModalBody();
   } catch (err) {
     console.error('[Favorites] Failed to load season drivers/teams:', err);

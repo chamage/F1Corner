@@ -2,7 +2,7 @@
 // PITCORNER — Predict the podium
 // The visitor names the top three before a Grand Prix and gets points once it is over. Picks open when the race before
 // it has finished (the first of a season: a month ahead) and close at the start, by our server's clock.
-// Picks stay on the device. The page around it is in games.js.
+// Picks stay on the device. The page around it is in games.js, the ways in are next to the race on Home and above those on Races.
 // =============================================
 
 import { getDrivers, getMeetings, getRaceSessions, getSessions } from './api.js';
@@ -86,14 +86,17 @@ async function load() {
     if (races.some(r => !past(r.date_end))) break;
   }
   const race = races.find(r => !past(r.date_end)), meetings = race ? await getMeetings(year) : [];
-  const meeting = race && meetings.find(m => m.meeting_key === race.meeting_key);
-  const before = races[races.indexOf(race) - 1];
-  next = race ? { key: race.meeting_key, y: year, n: meeting?.meeting_name || `${race.circuit_short_name} Grand Prix`, c: race.circuit_short_name, at: race.date_start, opens: before ? before.date_end : new Date(race.date_start).getTime() - FIRST_RACE_OPENS, flag: meeting?.country_flag } : null;
+  next = race ? raceOf(race, races, meetings, year) : null;
   if (next) {
     moveStart();
-    if (phaseOf(next) === 'open') await loadDrivers(year, Boolean(before));
+    if (phaseOf(next) === 'open') await loadDrivers(year, races.indexOf(race) > 0);
   }
   await settle();
+}
+
+function raceOf(race, races, meetings, year) {
+  const meeting = meetings.find(m => m.meeting_key === race.meeting_key), before = races[races.indexOf(race) - 1];
+  return { key: race.meeting_key, y: year, n: meeting?.meeting_name || `${race.circuit_short_name} Grand Prix`, c: race.circuit_short_name, at: race.date_start, opens: before ? before.date_end : new Date(race.date_start).getTime() - FIRST_RACE_OPENS, flag: meeting?.country_flag };
 }
 
 /** The start of a race can still be moved after someone has picked */
@@ -155,10 +158,10 @@ async function settle() {
 // ── The page ──
 
 /** The stored picks for the next race, also when its number in the calendar has changed */
-function currentOf(results) {
-  if (!next) return null;
-  if (results[next.key]) return [String(next.key), results[next.key]];
-  return Object.entries(results).find(([, r]) => r.y === next.y && r.c === next.c && !r.res && Math.abs(new Date(r.at) - new Date(next.at)) < 14 * 86400000) || null;
+function currentOf(results, race = next) {
+  if (!race) return null;
+  if (results[race.key]) return [String(race.key), results[race.key]];
+  return Object.entries(results).find(([, r]) => r.y === race.y && r.c === race.c && !r.res && Math.abs(new Date(r.at) - new Date(race.at)) < 14 * 86400000) || null;
 }
 
 function draw(box) {
@@ -264,15 +267,45 @@ function share(day, button) {
   });
 }
 
+// ── The way in, on Home and Races ──
+
+const drawnEntries = new WeakMap();
+let coming = null; // { year, race } from this year's calendar, race: null when the season is over
+
+/** Looks up the next race in the calendar that Home and Races load as well */
+export async function findNextRace() {
+  const year = new Date().getFullYear();
+  try {
+    const [races, meetings] = await Promise.all([getRaceSessions(year), getMeetings(year)]);
+    races.sort((a, b) => new Date(a.date_start) - new Date(b.date_start));
+    const race = races.find(r => !past(r.date_end));
+    coming = races.length ? { year, race: race ? raceOf(race, races, meetings, year) : null } : null;
+  } catch (err) {
+    console.warn('[Podium] The next race could not be looked up:', err.message);
+  }
+  drawEntries();
+}
+
+export function drawEntries() {
+  const results = seenResults(), race = coming?.race, phase = race && phaseOf(race), picks = (race && currentOf(results, race)?.[1].p) || [null, null, null], some = picks.some(Boolean);
+  const day = when => dateOf(when, { weekday: 'long', month: 'long', day: 'numeric' }), name = race && esc(short(race.n));
+  const last = Object.values(results).filter(r => r.res && !r.off && counts(r)).sort((a, b) => new Date(b.at) - new Date(a.at))[0];
+  const words = phase === 'open' ? (full(picks) ? `Your podium for the ${name}. You can change it until the race starts.` : `Who will be in the top three of the ${name}? Open until ${dateOf(race.at, { weekday: 'long', ...(new Date(race.at).getTime() - now() > 6 * DAY && { month: 'long', day: 'numeric' }), hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}.`)
+    : phase === 'closed' ? (some ? `${name}: your picks are locked. Good luck!` : `Picks for the ${name} are closed.`)
+      : phase === 'early' ? `Picks for the ${name} open on ${day(race.opens)}.`
+        : coming ? `Picks for the first race of ${coming.year + 1} open a month before it.` : 'Name the top three before the next Grand Prix.';
+  const html = `
+    <i class="ic ic-podium" aria-hidden="true"></i>
+    <span class="pp-entry-what"><b>Predict the podium</b><small>${words}${last && !(phase === 'open' && !full(picks)) ? ` Last time: ${count(pointsOf(last), 'point')}.` : ''}</small></span>
+    <em class="ic ic-next" aria-hidden="true"></em>
+    ${phase === 'open' || some ? `<span class="pp-entry-picks${some ? ' is-list' : ''}">${picks.map((d, i) => `<span class="${d ? 'is-set' : ''}"${d ? ` style="--team:${getTeamColor(d.c)}"` : ''}><i>${i + 1}</i>${d ? esc(surname({ full_name: d.n })) : 'Choose'}</span>`).join('')}</span>` : ''}`;
+  for (const el of document.querySelectorAll('[data-podium-entry]')) {
+    if (drawnEntries.get(el) === html) continue;
+    el.innerHTML = html;
+    drawnEntries.set(el, html);
+  }
+}
+
 export const podiumGame = {
-  id: 'podium', tab: 'Podium', title: 'Predict the podium', icon: 'podium', store: STORE, daily: false, load, draw,
-  home() {
-    // Only what is on the device: Home shouldn't have to wait for next year's calendar
-    const all = Object.values(seenResults()).filter(r => !r.off && counts(r) && r.p.some(Boolean)).sort((a, b) => new Date(b.at) - new Date(a.at)), r = all[0];
-    if (!r) return { text: 'Before the next Grand Prix' };
-    const picked = r.p.filter(Boolean).length;
-    if (!past(r.at)) return { done: picked === 3, text: `${esc(short(r.n))}: ${picked === 3 ? 'picks are in' : `${picked} of 3 picked`}` };
-    return { text: r.res ? `${count(pointsOf(r), 'point')}, ${esc(short(r.n))}` : `${esc(short(r.n))}: ${r.hidden ? 'result hidden' : 'see your points'}` };
-  },
-  act: { pick, share, sharePicks }
+  id: 'podium', title: 'Predict the podium', icon: 'podium', store: STORE, daily: false, load, draw, act: { pick, share, sharePicks }
 };

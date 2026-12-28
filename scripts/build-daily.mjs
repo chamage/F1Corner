@@ -1,6 +1,7 @@
 // Decides the puzzles of the daily games some weeks ahead:
 //   data/daily.json        Guess the driver (js/daily.js): { start, days: [driver, ...] }
 //   data/grids.json        F1 grid (js/grid.js): { start, days: [{ r, c }, ...] }
+//   data/links.json        Driver link (js/link.js): { start, days: [[from, to], ...] }
 //   data/track-days.json   Guess the track (js/track-game.js): { start, lengths, days: [circuit and piece, ...] }
 // Answers are lightly scrambled so they can't be read by accident. Days that are already in a file never change.
 // Runs after build-tracks.mjs and build-careers.mjs, needs no network.
@@ -10,6 +11,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { prepare } from '../js/career-stats.js';
 import { FIRST_DAY, dayNumber, hide, isFamous, poolOf, unhide } from '../js/daily-engine.js';
 import { makeGrid } from '../js/grid-engine.js';
+import { makeLink } from '../js/link-engine.js';
 import { PLACES, readDay } from '../js/track-engine.js';
 
 const DATA = process.env.OUT_DIR || 'data';
@@ -19,7 +21,7 @@ const today = dayNumber(), pickOf = list => list[Math.floor(Math.random() * list
 
 /** Adds days to a file with add(days so far) until it reaches far enough, and saves it when something changed */
 async function fill(file, add, extra = {}) {
-  const saved = await readJson(file), days = saved?.days || [], before = days.length;
+  const saved = await readJson(file), days = [...(saved?.days || [])], before = days.length;
   if (days.length < today + AHEAD) while (days.length < today + FILL) days.push(add(days));
   const text = `${JSON.stringify({ start: FIRST_DAY, ...extra, days })}\n`;
   if (text !== `${JSON.stringify(saved)}\n`) await writeFile(`${DATA}/${file}`, text);
@@ -37,6 +39,8 @@ await fill('daily.json', days => {
 });
 
 await fill('grids.json', days => makeGrid(careers, new Set(days.slice(-2).flatMap(g => [...g.r, ...g.c]))));
+
+await fill('links.json', days => makeLink(careers, days, days.length < 8));
 
 const outlines = await readJson('tracks/outlines.json') || {}, lengths = {};
 for (const key of Object.keys(PLACES).filter(k => outlines[k])) lengths[key] = (await readJson(`tracks/${key}.json`)).length;

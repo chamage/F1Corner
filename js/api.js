@@ -1358,7 +1358,7 @@ export function getSnapshot(year) {
         const response = await fetch(`./data/season-${y}.json`, { signal: controller.signal });
         if (!response.ok) return null;
         const data = cleanExternalData(await response.json());
-        return data?.season?.races?.length && data.meetings?.length && data.sessions?.length ? data : null;
+        return data?.season?.races && data.meetings?.length && data.sessions?.length ? data : null;
       } catch {
         return null;
       } finally {
@@ -1425,7 +1425,10 @@ async function getSnapshotSessions(params) {
       }
     }
   }
-  if (!snap) return null;
+  return snap && sessionsIn(snap, params);
+}
+
+function sessionsIn(snap, params) {
   return snap.sessions.filter(s => Object.entries(params).every(([k, v]) => v == null || String(s[k]) === String(v)));
 }
 
@@ -1440,7 +1443,8 @@ export async function getMeetings(year) {
   if (Array.isArray(meetings) && meetings.length > 0) {
     return meetings;
   }
-  return synthesizeMeetingsFromCompiledSeason(year);
+  // No answer, for example during a session: an older calendar is better than none
+  return (await getSnapshot(year))?.meetings || synthesizeMeetingsFromCompiledSeason(year);
 }
 
 export async function getSessions(params = {}) {
@@ -1460,6 +1464,11 @@ export async function getSessions(params = {}) {
     }
   } else {
     sessionsData = await getSnapshotSessions(params) || await fetchAPI('/sessions', params);
+  }
+
+  if (!sessionsData?.length && year > 2022) {
+    const older = await getSnapshot(year);
+    if (older) sessionsData = sessionsIn(older, params);
   }
 
   if ((!Array.isArray(sessionsData) || sessionsData.length === 0) && (!year || year > 2022)) {

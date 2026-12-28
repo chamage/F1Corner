@@ -47,6 +47,15 @@ const EMBLEM = {
     ctx.roundRect(8.4, 6, 2.6, 37, 1.3);
     ctx.fill();
   },
+  link(ctx) {
+    ctx.lineWidth = 4.4;
+    [[7, C.line], [21, C.soft2]].forEach(([x, color]) => {
+      ctx.strokeStyle = color;
+      ctx.beginPath();
+      ctx.roundRect(x, 16, 20, 14, 7);
+      ctx.stroke();
+    });
+  },
   podium(ctx) {
     [[8, 23, 14, C.line], [20, 13, 24, C.soft2], [32, 27, 10, C.line]].forEach(([x, y, h, color]) => {
       ctx.fillStyle = color;
@@ -182,6 +191,23 @@ export const trackPiece = ({ piece: { d, box: [x, y, w, h] }, ...tiles }) => too
   ctx.stroke(new Path2D(d));
   ctx.restore();
   tileRows({ ...tiles, y: 864 })(tools);
+};
+
+/** The two drivers to link, with the names that were tried between them. tries: ['yes' | 'near' | 'no', ...] */
+export const linkChain = ({ from, to, tries, total, least }) => ({ ctx, text, box, outline }) => {
+  const top = 590, high = 150, low = 1034, gap = 12, wide = (INNER - gap * (total - 1)) / total, mid = (top + high + low) / 2;
+  box(W / 2 - 3, top + high, 6, low - top - high, 0, C.line);
+  box(EDGE, mid - wide / 2 - 14, INNER, wide + 28, 0, C.page);
+  [[from, top], [to, low]].forEach(([name, y]) => {
+    box(EDGE, y, INNER, high, 16, C.panel);
+    text(name, W / 2, y + high / 2 + 20, { size: 58, weight: 800, align: 'center', fit: INNER - 80 });
+  });
+  for (let i = 0; i < total; i++) {
+    const x = EDGE + i * (wide + gap), y = mid - wide / 2;
+    if (tries[i]) box(x, y, wide, wide, 10, C[tries[i]]);
+    else outline(x, y, wide, wide, 10);
+  }
+  text(`It can be done with ${least} in between`, W / 2, low + high + 40, { size: 28, color: C.soft, align: 'center' });
 };
 
 /** Three drivers like in the standings. list: [{ name, team, color, points }]; result: surnames, once the race is over */

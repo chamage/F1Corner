@@ -326,6 +326,9 @@ html:has(.ask[open]) { overflow: hidden; scrollbar-gutter: stable; }
   font-weight: 700;
 }
 .mobile-menu { background: var(--panel); }
+.mobile-menu a { color: var(--text-primary); }
+.mobile-menu a i { color: var(--text-secondary); }
+.mobile-menu a.active i { color: var(--f1-red); }
 
 /* ── Home ── */
 .hero.active-tab { display: block !important; }
@@ -711,6 +714,7 @@ tr.champion-row { border-left: 0 !important; outline-offset: -2px; }
 .ic-done { --icon: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Ccircle cx=%2212%22 cy=%2212%22 r=%228.8%22/%3E%3Cpath d=%22M8 12.300l2.800 2.800L16 9.500%22/%3E%3C/svg%3E"); }
 .ic-trash { --icon: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M4 6.500h16M9 6.500V4h6v2.500M6 6.500 7 20.500h10l1-14M10 10.500v6M14 10.500v6%22/%3E%3C/svg%3E"); }
 .ic-stack { --icon: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M4 6c0-1.700 3.600-3 8-3s8 1.300 8 3-3.600 3-8 3-8-1.300-8-3zM4 6v12c0 1.700 3.600 3 8 3s8-1.300 8-3V6M4 12c0 1.700 3.600 3 8 3s8-1.300 8-3%22/%3E%3C/svg%3E"); }
+.ic-link { --icon: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Crect x=%222%22 y=%228%22 width=%2212%22 height=%228%22 rx=%224%22/%3E%3Crect x=%2210%22 y=%228%22 width=%2212%22 height=%228%22 rx=%224%22/%3E%3C/svg%3E"); }
 .ic-swap { --icon: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M4 8.500h15M15.500 5 19 8.500 15.500 12M20 15.500H5M8.500 12 5 15.500 8.500 19%22/%3E%3C/svg%3E"); }
 .ic-latest { --icon: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M6 5l9 7-9 7zM18.500 5v14%22/%3E%3C/svg%3E"); }
 .ic-scale { --icon: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M12 4v16M8 20h8M5 7h14M5 7l-2.500 7h5zM19 7l-2.500 7h5z%22/%3E%3C/svg%3E"); }
@@ -1488,3 +1492,47 @@ button.ro-duel:hover { background: var(--raised); }
   .cp-logo { width: 64px; height: 48px; margin-right: 12px; }
   .cp .pf-stats dd:not(.pf-note) { font-size: 1.4rem; }
 }
+
+/* ── Driver link ── */
+.gm-tabs[hidden] { display: none; }
+.dl-way { max-width: 620px; margin: 0; padding: 0; list-style: none; }
+.dl-card { display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 10px 16px; border-radius: 8px; background: var(--panel); }
+.dl-card > div { flex: 1; min-width: 0; }
+.dl-card h3 { margin: 0; font-size: 1.08rem; font-weight: 750; line-height: 1.25; overflow-wrap: anywhere; }
+.dl-card.is-end { background: var(--raised); }
+.dl-card.is-end h3 { font-size: 1.25rem; font-weight: 800; }
+.dl-card p { margin: 2px 0 0; font-size: 0.88rem; color: var(--text-secondary); }
+.dl-card .at-flag { flex: none; align-self: flex-start; margin-top: 3px; }
+.dl-card .text-btn { flex: none; }
+.dl-teams { display: flex; flex-wrap: wrap; gap: 2px 14px; line-height: 1.45; }
+.dl-teams b { font-weight: 650; color: var(--text-primary); }
+.dl-join { position: relative; margin: 0; padding: 9px 0 9px 44px; font-size: 0.86rem; line-height: 1.4; color: var(--text-secondary); }
+.dl-join::before { content: ''; position: absolute; top: 0; bottom: 0; left: 24px; width: 3px; background: var(--yes); }
+.dl-next { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; margin: 12px 0; padding: 8px 16px; border: 0; border-radius: 8px; background: var(--text-primary); color: var(--page); font: 700 1rem/1.3 'Archivo', sans-serif; text-align: left; cursor: pointer; }
+.dl-next:hover { background: #fff; }
+.dl-next .ic { flex: none; }
+.dl-way .is-new .dl-card { animation: dg-turn 380ms ease-out; }
+.dl-ends { display: flex; flex-wrap: wrap; gap: 8px 40px; }
+.dl-ends section { flex: 1 1 320px; max-width: 620px; min-width: 0; }
+@media (prefers-reduced-motion: reduce) { .dl-way .is-new .dl-card { animation: none; } }
+
+/* The way to Predict the podium, on Home and Races */
+.pp-entry { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 14px 16px; border-radius: 8px; background: var(--raised); color: var(--text-primary); text-decoration: none; }
+.pp-entry:empty { display: none; }
+.pp-entry:hover { background: var(--line); }
+.race-now .pp-entry { margin-top: 18px; }
+#calendar > .pp-entry { margin-bottom: 20px; background: var(--panel); }
+#calendar > .pp-entry:hover { background: var(--raised); }
+.pp-entry > .ic { flex: none; font-size: 1.4rem; }
+.pp-entry > em { font-size: 1.1rem; color: var(--text-muted); }
+.pp-entry-what { flex: 1; min-width: 0; }
+.pp-entry-what b { display: block; font-weight: 750; line-height: 1.25; }
+.pp-entry-what small { display: block; margin-top: 3px; font-size: 0.86rem; line-height: 1.4; color: var(--text-secondary); }
+.pp-entry-picks { display: grid; flex: 1 0 100%; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.pp-entry-picks > span { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 38px; padding: 0 8px; border-radius: 5px; background: var(--page); font-size: 0.88rem; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pp-entry-picks > .is-set { border-left: 5px solid var(--team); font-weight: 650; color: var(--text-primary); }
+.pp-entry-picks i { font-style: normal; font-weight: 800; color: var(--text-primary); }
+/* Names need more room than a third of a narrow card */
+.race-now .is-list { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+@media (max-width: 700px) { .pp-entry .is-list { grid-template-columns: minmax(0, 1fr); gap: 4px; } }
+@media (min-width: 900px) { #calendar > .pp-entry .pp-entry-picks { flex: 0 1 480px; order: 1; } #calendar > .pp-entry > em { order: 2; } }

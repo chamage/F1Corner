@@ -50,6 +50,8 @@ function renderCommandFavorites(ctx) {
   }
 
   const cards = [];
+  // Before the first race nobody is in the table, which says nothing about who is racing
+  const isEmpty = !standings.drivers?.length;
 
   if (fav.driver) {
     const dIdx = (standings.drivers || []).findIndex(d => isFavoriteDriver(d.name_acronym));
@@ -100,7 +102,7 @@ function renderCommandFavorites(ctx) {
         <div class="cmd-fav-card inactive" data-fav-edit="drivers">
           <div class="cmd-fav-card-main">
             <div class="cmd-fav-tag">Your driver</div>
-            <div class="cmd-fav-name">${cleanExternalData(fav.driver)} <span class="cmd-fav-team-sub">not on ${year} grid</span></div>
+            <div class="cmd-fav-name">${cleanExternalData(fav.driver)} <span class="cmd-fav-team-sub">${isEmpty ? `no results yet in ${year}` : `not on the ${year} grid`}</span></div>
           </div>
           <span class="cmd-fav-change-pill">Change</span>
         </div>
@@ -146,7 +148,7 @@ function renderCommandFavorites(ctx) {
         <div class="cmd-fav-card inactive" data-fav-edit="teams">
           <div class="cmd-fav-card-main">
             <div class="cmd-fav-tag">Your team</div>
-            <div class="cmd-fav-name">${cleanExternalData(fav.team)} <span class="cmd-fav-team-sub">not in ${year} constructors</span></div>
+            <div class="cmd-fav-name">${cleanExternalData(fav.team)} <span class="cmd-fav-team-sub">${isEmpty ? `no results yet in ${year}` : `not racing in ${year}`}</span></div>
           </div>
           <span class="cmd-fav-change-pill">Change</span>
         </div>

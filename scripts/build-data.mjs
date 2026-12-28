@@ -30,7 +30,7 @@ const fileFor = year => `${OUT}/season-${year}.json`;
 async function readSaved(year) {
   try {
     const snap = JSON.parse(await readFile(fileFor(year), 'utf8'));
-    return snap?.season?.races?.length ? snap : null;
+    return snap?.season?.races && snap.sessions?.length ? snap : null;
   } catch {
     return null;
   }
@@ -73,7 +73,7 @@ async function build(year, previous) {
   const isDone = s => s.results?.length && !s.is_incomplete;
   const races = season.races.filter(isDone);
   const qualifying = season.qualifying.filter(isDone);
-  if (!races.length) return null;
+  // Before the first race the file is only the calendar. The site needs it then as well: OpenF1 is closed during sessions.
 
   return {
     generatedAt: Date.now(),

@@ -429,9 +429,12 @@ function setupNav() {
 
 function switchTab(tabId) {
   const validTabs = ['dashboard', 'standings', 'calendar', 'h2h', 'althistory', 'daily'];
-  if (GAME_TABS.includes(tabId)) tabId = 'daily'; // the games share a page
+  // The games share a page. Predicting a podium belongs to the races.
+  const places = tabId === 'podium' ? ['#podium', '#calendar'] : [GAME_TABS.includes(tabId) ? '#daily' : `#${tabId}`];
+  if (GAME_TABS.includes(tabId)) tabId = 'daily';
   if (!validTabs.includes(tabId)) {
     tabId = 'dashboard';
+    places[0] = '#dashboard';
   }
 
   // Update sections active status
@@ -500,7 +503,7 @@ function switchTab(tabId) {
   const navLinks = document.querySelectorAll('.nav-links a, .mobile-menu a, .mobile-bottom-nav a');
   navLinks.forEach(link => {
     const href = link.getAttribute('href');
-    const isCurrent = href === `#${tabId}`;
+    const isCurrent = places.includes(href);
     link.classList.toggle('active', isCurrent);
     if (isCurrent) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');

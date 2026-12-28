@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pitcorner-shell-v177'; // v177: teams in Compare
+const CACHE_NAME = 'pitcorner-shell-v178'; // v178: Driver link
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -48,6 +48,8 @@ const STATIC_ASSETS = [
   './js/track-game.js',
   './js/track-engine.js',
   './js/podium.js',
+  './js/link.js',
+  './js/link-engine.js',
   './js/spoilers.js',
   './js/spoiler-switch.js',
   './js/on-this-day.js',

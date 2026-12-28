@@ -5,6 +5,11 @@
 
 /** [version, date, lines] */
 export const CHANGELOG = [
+  ["v4.11.0", "December 28, 2026", [
+    "Driver link, a new daily game: get from one driver to another by naming teammates, step by step. You have ten names, and the game says how short the chain can be.",
+    "Predict the podium has its own page. You find it next to the race on Home, at the top of Races and in the menu on a phone. Your picks and points are still there.",
+    "Ready for 2027: the new calendar shows up as soon as it is out, also while a session is on, and you can choose your favorites before the first race."
+  ]],
   ["v4.10.0", "December 28, 2026", [
     "Compare now has teams. Put any two teams since 1950 next to each other: titles, wins, podiums, poles, one-two finishes and who finished ahead when they met.",
     "One team shows a whole history: milestones, records, every driver who raced for it, and every season. It also shows the names a team had before and after, such as Tyrrell, BAR, Honda, Brawn and Mercedes.",

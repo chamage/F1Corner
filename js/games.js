@@ -7,19 +7,22 @@ import { driverGame } from './daily.js';
 import { dayNumber, untilTomorrow } from './daily-engine.js';
 import { clock, onRedraw } from './game-parts.js';
 import { gridGame } from './grid.js';
-import { podiumGame } from './podium.js';
+import { linkGame } from './link.js';
+import { drawEntries, findNextRace, podiumGame } from './podium.js';
 import { trackGame } from './track-game.js';
 import { $ } from './utils.js';
 
-const GAMES = [driverGame, gridGame, trackGame, podiumGame];
+const GAMES = [driverGame, gridGame, trackGame, linkGame]; // a new puzzle every day
+const PAGES = [...GAMES, podiumGame]; // Predict the podium goes with the races, but is built the same way
 /** Addresses that open the page of the games */
-export const GAME_TABS = GAMES.map(g => g.id);
+export const GAME_TABS = PAGES.map(g => g.id);
 
-const opened = () => GAMES.find(g => `#${g.id}` === window.location.hash);
+const opened = () => PAGES.find(g => `#${g.id}` === window.location.hash);
 let ready = null; // the game whose data is there
 let shownDay = null;
 
 function drawHome() {
+  drawEntries();
   const el = $('#home-games'), day = dayNumber();
   el.innerHTML = GAMES.map(g => {
     const { text, done, streak } = g.home(day);
@@ -41,6 +44,7 @@ async function open() {
   const game = opened(), box = $('#daily-game');
   if (!game) return;
   $('#game-title').textContent = game.title;
+  $('#game-tabs').hidden = !GAMES.includes(game);
   $('#game-tabs').innerHTML = GAMES.map(g => `<a href="#${g.id}"${g === game ? ' aria-current="page"' : ''}><i class="ic ic-${g.icon}" aria-hidden="true"></i>${g.tab}</a>`).join('');
   $('#daily-said').textContent = '';
   if (ready !== game) box.innerHTML = '<div class="skeleton skeleton-row"></div>'.repeat(3);
@@ -70,7 +74,7 @@ export function initGames() {
   // Clues and points follow what the visitor wants to see
   window.addEventListener('pitcorner:hiding-changed', () => { if (opened()) open(); else drawHome(); });
   // Played in another tab
-  window.addEventListener('storage', e => { if (GAMES.some(g => g.store === e.key)) { draw(); drawHome(); } });
+  window.addEventListener('storage', e => { if (PAGES.some(g => g.store === e.key)) { draw(); drawHome(); } });
   let homeDay = dayNumber();
   setInterval(() => {
     const day = dayNumber();
@@ -86,5 +90,7 @@ export function initGames() {
     }
   }, 1000);
   drawHome();
+  findNextRace();
+  setInterval(findNextRace, 300000); // picks open and close while the page stays open
   open();
 }
