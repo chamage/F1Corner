@@ -8,9 +8,17 @@ import { count, esc } from './profile-modal.js';
 const LISTED = 50; // drivers shown before searching
 
 export const span = ({ from, to }) => (from === to ? String(from) : `${from}–${to}`);
+/** "2007–2012, 2025": years in a row become one stretch */
+export function stretches(years) {
+  const parts = [];
+  for (const y of [...years].sort((a, b) => a - b)) {
+    if (parts.at(-1)?.to === y - 1) parts.at(-1).to = y; else parts.push({ from: y, to: y });
+  }
+  return parts.map(span).join(', ');
+}
 export const flagOf = d => (d.flag ? `<img class="at-flag" src="https://flagcdn.com/w40/${esc(d.flag)}.png" alt="" loading="lazy" data-img-error="hide">` : '');
 
-/** A window with a search field. Resolves with the driver, or null when closed.
+/** A window with a search field. Resolves with the driver (or team, when the list has those), or null when closed.
  * @param careers from loadCareers(); current: the driver on screen
  * @param example, label: the search field; note: d => a word beside the name, with namesOnly
  * @param namesOnly leaves out everything that would give a game away, and lists by surname instead of success */

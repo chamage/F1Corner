@@ -7,6 +7,7 @@
 import { getTeamColor, ordinal } from './utils.js';
 import { getTeamHighlights, renderHighlights } from './highlights.js';
 import { carOf, isCutout, photoAt } from './driver-photos.js';
+import { teamNameOf } from './team-stats.js';
 import { isFavoriteTeam, toggleFavoriteTeam } from './favorites.js';
 import { showDriverProfile } from './driver-profile.js';
 import {
@@ -145,6 +146,7 @@ export function showTeamProfile(team, standings) {
     ]]
   ]);
 
+  const history = teamNameOf(team.team_name, Number(standings?.year));
   const highlights = renderHighlights(getTeamHighlights({
     year: standings?.year, wins: team.wins, weekends: entered, leadRounds: standings?.constructorLeadRounds?.[team.team_name],
     poles, q3s, podiums, starts: classified.length, retirements
@@ -173,6 +175,7 @@ export function showTeamProfile(team, standings) {
         </div>
         ${highlights}
       </div>
+      <p class="pf-careers"><button type="button" class="text-btn" data-team-history="${esc(history)}">${esc(history)}: full history</button> <button type="button" class="text-btn" data-team-compare="${esc(history)}">Compare with any team</button></p>
       ${fold('All results', table)}
       ${entered.length ? fold('More numbers', numbers) : ''}
     `,

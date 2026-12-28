@@ -1,5 +1,5 @@
 // =============================================
-// PITCORNER — Compare two drivers over a season, or their careers (alltime.js)
+// PITCORNER — Compare two drivers over a season, or careers of drivers and teams (alltime.js, career.js, team-career.js)
 // Who leads and by how much, the season's totals side by side, then every race and qualifying.
 // Everything comes from the season that is already loaded.
 // =============================================
@@ -12,10 +12,12 @@ import { average, closeProfile, count, esc, isFinish, round2, surname } from './
 import { choice } from './race-parts.js';
 import { showAllTime } from './alltime.js';
 import { showCareer } from './career.js';
+import { showTeamCareer } from './team-career.js';
 
 let drivers = [];
 let season = null;
 let shownYear = null;
+let seasonYear = null; // also while it loads
 let picked = [null, null]; // codes of the two drivers
 let userPicked = false;    // false = still showing the automatic pair
 let loadId = 0;
@@ -29,36 +31,54 @@ window.addEventListener('pitcorner:favorites-changed', () => {
 
 // ── This season, all time or one driver ──
 
-let mode = 'season';
+let mode = 'season';   // 'season' (drivers only), 'all' or 'one'
+let kind = 'drivers';  // or 'teams'
 
-function setMode(next, name = null) {
-  mode = next;
-  document.querySelectorAll('#h2h-mode button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.choose === mode)));
+function drawMode() {
+  const box = $('#h2h-mode'), focused = box.contains(document.activeElement) && document.activeElement.dataset.choose;
+  box.innerHTML = choice('Drivers or teams', [['drivers', 'Drivers'], ['teams', 'Teams']], kind) + choice('What to show',
+    kind === 'teams' ? [['all', 'All time'], ['one', 'One team']] : [['season', `${seasonYear} season`], ['all', 'All time'], ['one', 'One driver']], mode);
+  if (focused) box.querySelector(`[data-choose="${focused}"]`)?.focus({ preventScroll: true });
+}
+
+function setMode(next, name = null, who = kind) {
+  kind = who;
+  mode = kind === 'teams' && next === 'season' ? 'all' : next;
+  drawMode();
   $('#h2h-content').hidden = mode !== 'season';
   $('#h2h-alltime').hidden = mode !== 'all';
   $('#h2h-career').hidden = mode !== 'one';
-  $('#h2h > .section-title').textContent = mode === 'one' ? 'Driver career' : 'Compare drivers';
-  if (mode === 'all') showAllTime($('#h2h-alltime'), name);
-  if (mode === 'one') showCareer($('#h2h-career'), name);
+  const teams = kind === 'teams';
+  $('#h2h > .section-title').textContent = mode === 'one' ? (teams ? 'Team history' : 'Driver career') : `Compare ${kind}`;
+  if (mode === 'all') showAllTime($('#h2h-alltime'), kind, name);
+  if (mode === 'one') (teams ? showTeamCareer : showCareer)($('#h2h-career'), name);
 }
+
+// What is on screen may hold a result that is now hidden
+window.addEventListener('pitcorner:hiding-changed', () => { if (mode !== 'season') setMode(mode); });
 
 document.addEventListener('click', e => {
   const chosen = e.target.closest('#h2h-mode [data-choose]');
-  if (chosen) return setMode(chosen.dataset.choose);
-  // Links in the driver pop-ups
-  if (e.target.closest('[data-compare]')) return setMode('season');
-  const link = e.target.closest('[data-career], [data-profile]');
+  if (chosen) {
+    const { choose } = chosen.dataset;
+    return ['drivers', 'teams'].includes(choose) ? setMode(mode, null, choose) : setMode(choose);
+  }
+  // Links in the pop-ups and on other pages
+  if (e.target.closest('[data-compare]')) return setMode('season', null, 'drivers');
+  const link = e.target.closest('[data-career], [data-profile], [data-team-history], [data-team-compare]');
   if (!link) return;
   closeProfile();
   window.location.hash = '#h2h';
-  if (link.dataset.profile) setMode('one', link.dataset.profile);
-  else setMode('all', link.dataset.career);
+  const { profile, career, teamHistory, teamCompare } = link.dataset;
+  if (teamHistory || teamCompare) setMode(teamHistory ? 'one' : 'all', teamHistory || teamCompare, 'teams');
+  else setMode(profile ? 'one' : 'all', profile || career, 'drivers');
   window.scrollTo({ top: 0, behavior: 'instant' });
 });
 
 export async function initH2H(year) {
   const id = ++loadId;
-  $('#h2h-mode').innerHTML = choice('What to show', [['season', `${year} season`], ['all', 'All time'], ['one', 'One driver']], mode);
+  seasonYear = year;
+  drawMode();
   const container = $('#h2h-content');
   // The season may still be filling up: this runs again then, so keep what the visitor picked
   const isRefresh = shownYear === year;

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pitcorner-shell-v176'; // v176: hide new results, On this day
+const CACHE_NAME = 'pitcorner-shell-v177'; // v177: teams in Compare
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -37,6 +37,8 @@ const STATIC_ASSETS = [
   './js/alltime.js',
   './js/career-stats.js',
   './js/career.js',
+  './js/team-stats.js',
+  './js/team-career.js',
   './js/daily.js',
   './js/daily-engine.js',
   './js/games.js',

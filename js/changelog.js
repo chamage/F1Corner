@@ -5,6 +5,12 @@
 
 /** [version, date, lines] */
 export const CHANGELOG = [
+  ["v4.10.0", "December 28, 2026", [
+    "Compare now has teams. Put any two teams since 1950 next to each other: titles, wins, podiums, poles, one-two finishes and who finished ahead when they met.",
+    "One team shows a whole history: milestones, records, every driver who raced for it, and every season. It also shows the names a team had before and after, such as Tyrrell, BAR, Honda, Brawn and Mercedes.",
+    "Team pop-ups and driver careers have links to it.",
+    "Hide new results: a career that was open while you switched it on now hides them too."
+  ]],
   ["v4.9.0", "December 28, 2026", [
     "Hide new results: watching a race later? Press the button on Home or Races, and new results, standings and winners stay hidden on every page until you show them.",
     "You can show a weekend one session at a time, so qualifying doesn't give the race away.",

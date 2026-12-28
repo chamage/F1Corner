@@ -20,7 +20,8 @@ export const isClassified = r => isFinish(r) || r.status === 'DNF';
 export function surname(driver) {
   const words = String(driver?.full_name || driver?.name_acronym || '').split(' ').filter(Boolean);
   const caps = words.filter(w => w.length > 1 && w === w.toUpperCase());
-  let from = words.length - 1; // "Elio de Angelis" -> "de Angelis"
+  let from = words.length - 1; // "Elio de Angelis" -> "de Angelis", "Nelson Piquet Jr." -> "Piquet Jr."
+  if (from > 1 && /^jr\.?$/i.test(words[from])) from--;
   while (from > 1 && /^(de|di|da|del|della|la|van|von|der|den)$/.test(words[from - 1])) from--;
   const name = caps.length && caps.length < words.length ? caps.join(' ') : words.slice(Math.max(0, from)).join(' ');
   return name === name.toUpperCase() ? name.toLowerCase().replace(/(^|[\s'’-])\p{L}/gu, m => m.toUpperCase()) : name;

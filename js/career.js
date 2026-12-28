@@ -5,9 +5,10 @@
 // =============================================
 
 import { loadCareers, longestRun, rankOf, statsOf, tally, teammatesOf } from './career-stats.js';
-import { findDriver, flagOf, span } from './driver-finder.js';
+import { findDriver, flagOf, stretches } from './driver-finder.js';
 import { isCutout, loadPhotos, photoAt, photoCredit, photoOf } from './driver-photos.js';
 import { count, esc, fold, numberGroups, resultsTable, surname } from './profile-modal.js';
+import { teamNameOf } from './team-stats.js';
 import { getFavorites } from './favorites.js';
 import { getTeamColor, ordinal, textOn } from './utils.js';
 
@@ -15,19 +16,12 @@ const ROWS = 8; // of a long table; the rest is folded
 let careers = null;
 let driver = null;
 
-const percent = v => `${v >= 10 ? Math.round(v) : Number(v.toFixed(1))}%`;
-const list = words => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`);
+export const percent = v => `${v >= 10 ? Math.round(v) : Number(v.toFixed(1))}%`;
+export const list = words => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`);
 const raceName = r => `${r.year} ${careers.races[r.year][r.race]}`;
 const team = id => careers.teams[id][0];
-
-/** "2007–2012, 2025": years in a row become one stretch */
-function stretches(years) {
-  const parts = [];
-  for (const y of [...years].sort((a, b) => a - b)) {
-    if (parts.at(-1)?.to === y - 1) parts.at(-1).to = y; else parts.push({ from: y, to: y });
-  }
-  return parts.map(span).join(', ');
-}
+/** Opens the team's history. The year tells apart teams that had the same name. */
+const teamLink = (id, year) => `<button type="button" class="pf-link-btn" data-team-history="${esc(teamNameOf(team(id), year))}">${esc(team(id))}</button>`;
 
 /** @param name shows this driver, otherwise the last one, the favorite or the most successful */
 export async function showCareer(box, name = null) {
@@ -68,7 +62,7 @@ function pageHtml() {
   const active = driver.years.at(-1) === careers.through[0], last = races.at(-1), teams = tally(races, r => r.team);
   const main = [...teams].sort((a, b) => b.races - a.races)[0].key, color = getTeamColor(careers.teams[main][1]);
   const photo = photoOf({ ...driver, team_name: team(last.team) }, last.year), credit = photoCredit(photo);
-  const inOrder = [...new Set(races.map(r => r.team))].map(t => esc(team(t)));
+  const inOrder = [...new Set(races.map(r => r.team))].map(t => teamLink(t, races.find(r => r.team === t).year));
   const titles = s.seasons.filter(x => x.champion).map(x => x.year);
 
   const scored = s.seasons.filter(x => x.scored && x.place), best = scored.length ? Math.min(...scored.map(x => x.place)) : null;
@@ -101,12 +95,12 @@ function pageHtml() {
         <section><h4 class="rp-title">Milestones</h4>${milestones(s, active)}</section>
         <section><h4 class="rp-title">Where ${name} finished</h4>${finishes(s)}
           ${teams.length > 1 ? `<h4 class="rp-title">By team</h4>${resultsTable([['Team'], ['Years'], ['Races', 1], ['Wins', 1], ['Podiums', 1], ['Poles', 1]],
-        teams.map(g => [`<b class="cp-team" style="--team:${getTeamColor(careers.teams[g.key][1])}">${esc(team(g.key))}</b>`, stretches(g.years), g.races, g.wins || '–', g.podiums || '–', g.poles || '–']))}` : ''}</section>
+        teams.map(g => [`<b class="cp-team" style="--team:${getTeamColor(careers.teams[g.key][1])}">${teamLink(g.key, Math.min(...g.years))}</b>`, stretches(g.years), g.races, g.wins || '–', g.podiums || '–', g.poles || '–']))}` : ''}</section>
       </div>
       ${records(s)}
       <h4 class="rp-title">Season by season</h4>
       ${resultsTable([['Season'], ['Team'], ['Place', 1], ['Races', 1], ['Wins', 1], ['Podiums', 1], ['Poles', 1]], [...s.seasons].reverse().map(x => [
-        `<b>${x.year}</b>`, x.teams.map(t => esc(team(t))).join(', '),
+        `<b>${x.year}</b>`, x.teams.map(t => (x.races.some(r => r.team === t) ? teamLink(t, x.year) : esc(team(t)))).join(', '),
         `${x.champion ? '<i class="ic ic-trophy" role="img" aria-label="Champion"></i> ' : ''}${x.place ? ordinal(x.place) : '–'}${x.live ? '<small>so far</small>' : ''}`,
         x.races.length, x.wins || '–', x.podiums || '–', x.poles || '–']))}
       <div class="cp-cols">
@@ -119,7 +113,7 @@ function pageHtml() {
     </div>`;
 }
 
-const long = (head, rows, title) => resultsTable(head, rows.slice(0, ROWS)) + (rows.length > ROWS ? fold(`${title} (${rows.length})`, resultsTable(head, rows)) : '');
+export const long = (head, rows, title) => resultsTable(head, rows.slice(0, ROWS)) + (rows.length > ROWS ? fold(`${title} (${rows.length})`, resultsTable(head, rows)) : '');
 
 /** Firsts and lasts, oldest first */
 function milestones(s, active) {
@@ -139,17 +133,20 @@ function milestones(s, active) {
   if (races.length > 1) add(active ? 'Latest race' : 'Last race', races.length - 1, ended(races.at(-1)));
   const first = s.seasons.find(x => x.champion);
   if (first) rows.push([races.findLastIndex(r => r.year === first.year) + 0.5, 'First title', String(first.year), `season ${s.seasons.indexOf(first) + 1}`]);
-  return `<ol class="cp-steps">${rows.sort((a, b) => a[0] - b[0]).map(([, label, where, note]) => `<li><span>${label}</span><b>${where}</b><small>${note}</small></li>`).join('')}</ol>`;
+  return stepsHtml(rows);
 }
 
+/** @param rows [order, label, where, note] */
+export const stepsHtml = rows => `<ol class="cp-steps">${rows.sort((a, b) => a[0] - b[0]).map(([, label, where, note]) => `<li><span>${label}</span><b>${where}</b><small>${note}</small></li>`).join('')}</ol>`;
+
 /** One column per finishing place */
-function finishes(s) {
+export function finishes(s, note = 'Number of races by finishing place. “Out” is every race without a classified finish.') {
   const of = test => s.list.filter(test).length;
   const columns = [...Array.from({ length: 10 }, (_, i) => [String(i + 1), of(r => r.place === i + 1)]), ['11+', of(r => r.place > 10)], ['Out', of(r => !r.place)]];
   const most = Math.max(...columns.map(c => c[1]));
   return `<div class="cp-places" role="img" aria-label="${columns.map(([l, n]) => `${l === 'Out' ? 'Not classified' : l}: ${n}`).join(', ')}">${columns.map(([label, n], i) =>
-    `<span class="${i < 3 ? 'is-top' : i > 9 ? 'is-low' : ''}"><b>${n || ''}</b><i style="height:${(n / most) * 100}%"></i><small>${label}</small></span>`).join('')}</div>
-    <p class="rc-note">Number of races by finishing place. “Out” is every race without a classified finish.</p>`;
+    `<span class="${i < 3 ? 'is-top' : i > 9 ? 'is-low' : ''}"><b>${n || ''}</b><i style="height:calc((100% - 46px) * ${n / most})"></i><small>${label}</small></span>`).join('')}</div>
+    <p class="rc-note">${note}</p>`;
 }
 
 function records(s) {
@@ -163,7 +160,7 @@ function records(s) {
   const climbs = races.filter(r => r.place && r.start > r.place), climb = climbs.length ? top(climbs, r => r.start - r.place) : null;
   const year = top(s.seasons, x => x.wins), fromPole = wins.filter(r => r.pole).length;
   const waits = wins.map((r, i) => [i ? races.indexOf(r) - races.indexOf(wins[i - 1]) : 0, r]), wait = waits.length > 1 ? top(waits, w => w[0]) : null;
-  const rank = (label, key) => [label, driver[key] ? `${ordinal(rankOf(careers, driver, key))}<small>${driver[key]}</small>` : null];
+  const rank = (label, key) => [label, driver[key] ? `${ordinal(rankOf(careers.drivers, driver, key))}<small>${driver[key]}</small>` : null];
   return `<div class="cp-records">${numberGroups([
     ['Longest runs', [
       ['Wins', run(r => r.place === 1)], ['Podiums', run(r => r.place && r.place <= 3)], ['Top tens', run(r => r.place && r.place <= 10)],

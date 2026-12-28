@@ -362,6 +362,14 @@ function getTeammateVariantColor(baseHex) {
   return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
 }
 
+/** The same colour, made lighter if a thin line of it could not be seen on our dark page */
+export function readableColor(hex) {
+  let parts = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+  const light = () => parts.map(v => (v / 255) ** 2.2).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+  while (light() < 0.13) parts = parts.map(v => Math.ceil(v + (255 - v) * 0.1));
+  return `#${parts.map(v => v.toString(16).padStart(2, '0')).join('')}`;
+}
+
 /** The second colour of a comparison: another shade when the two are the same or hard to tell apart.
  * @param light use this instead of a shade, unless the first is close to grey or white itself */
 export function separateColor(first, second, light = null) {

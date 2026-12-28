@@ -1,60 +1,82 @@
 // =============================================
 // PITCORNER — Compare > All time
-// Any two drivers since 1950, each over the seasons the visitor picks. The same driver can be on both
-// sides, to compare two parts of one career. The maths lives in career-stats.js.
+// Any two drivers or two teams since 1950, each over the seasons the visitor picks. The same one can be on both
+// sides, to compare two parts of one career. The maths lives in career-stats.js and team-stats.js.
 // =============================================
 
 import { bestSeasonOf, duelOf, loadCareers, statsOf } from './career-stats.js';
+import { teamsOf } from './team-stats.js';
 import { drawRaceLines } from './race-lines.js';
 import { choice, showTip } from './race-parts.js';
-import { loadPhotos, photoAt, photoCredit, photoOf } from './driver-photos.js';
-import { count, esc, surname } from './profile-modal.js';
+import { loadPhotos, logoOf, photoAt, photoCredit, photoOf } from './driver-photos.js';
+import { count, esc, fold, surname } from './profile-modal.js';
 import { getFavorites } from './favorites.js';
-import { findDriver, flagOf, span } from './driver-finder.js';
-import { getTeamColor, ordinal, separateColor, $ } from './utils.js';
+import { findDriver, flagOf, span, stretches } from './driver-finder.js';
+import { getTeamColor, ordinal, readableColor, separateColor, $ } from './utils.js';
 
-const PAIRS = [
+const DRIVER_PAIRS = [
   ['Lewis Hamilton', 'Michael Schumacher'], ['Ayrton Senna', 'Alain Prost'], ['Max Verstappen', 'Lewis Hamilton'],
   ['Sebastian Vettel', 'Fernando Alonso'], ['Niki Lauda', 'James Hunt'], ['Jim Clark', 'Jackie Stewart']
 ];
+const TEAM_PAIRS = [
+  ['Ferrari', 'McLaren'], ['Mercedes', 'Red Bull Racing'], ['Williams', 'McLaren'], ['Team Lotus', 'Ferrari'], ['Benetton', 'Williams'], ['Brabham', 'Tyrrell']
+];
 const METRICS = { wins: 'Wins', podiums: 'Podiums', poles: 'Poles', points: 'Points' };
-const COUNTS = { wins: r => Number(r.place === 1), podiums: r => Number(r.place > 0 && r.place <= 3), poles: r => Number(r.pole), points: r => r.points };
+const COUNTS = { wins: r => Number(r.place === 1), podiums: r => r.podiums ?? Number(r.place > 0 && r.place <= 3), poles: r => Number(r.pole), points: r => r.points };
 
 let careers = null;
-let sides = null; // [{ driver, from, to }, ...]
+let everyone = null; // { drivers: { list, find }, teams: { list, find } }
+let kind = 'drivers'; // or 'teams'
+const picked = { drivers: null, teams: null }; // what was on screen: [{ who, from, to }, ...]
+let sides = null; // the one of these on screen now
+const FIND_TEAM = { title: 'Choose a team', none: 'No team with that name has raced in Formula 1 since 1950.', example: 'Name, for example Lotus', label: 'Find a team' };
 let metric = 'wins';
 let now = null;
 
-const whole = driver => ({ driver, from: driver.years[0], to: driver.years.at(-1) });
+const isTeams = () => kind === 'teams';
+const PAIRS = () => (isTeams() ? TEAM_PAIRS : DRIVER_PAIRS);
+const find = name => everyone[kind].find(name);
+const whole = who => ({ who, from: who.years[0], to: who.years.at(-1) });
+const shortTeam = name => name.replace(/ (F1 Team|Racing)$/, '');
+/** What the tables and the graph call someone */
+const shortOf = who => (who.isTeam ? shortTeam(who.full_name) : surname(who));
 const percent = v => `${v >= 10 ? Math.round(v) : Number(v.toFixed(1))}%`;
 
-/** Opens the page's all-time half. @param name puts this driver on the first side */
-export async function showAllTime(box, name = null) {
+/** The same choice in careers that were loaded again: hiding or showing new results changes them */
+function findAgain(old, { find }) {
+  const again = old?.map(({ who, from, to }) => {
+    const found = find(who.full_name);
+    if (!found) return null;
+    const last = found.years.at(-1);
+    return from === who.years[0] && to === who.years.at(-1) ? whole(found) : { who: found, from: Math.min(from, last), to: Math.min(to, last) };
+  });
+  return again?.includes(null) ? null : again;
+}
+
+/** Opens the page's all-time half. @param which 'drivers' or 'teams' @param name puts this one on the first side */
+export async function showAllTime(box, which, name = null) {
   try {
     const [latest] = await Promise.all([loadCareers(), loadPhotos()]);
-    // Hiding or showing new results changes the careers
     if (careers !== latest) {
       careers = latest;
-      sides = sides?.map(s => {
-        const driver = careers.find(s.driver.full_name);
-        if (!driver) return null;
-        const whole = s.from === s.driver.years[0] && s.to === s.driver.years.at(-1), last = driver.years.at(-1);
-        return whole ? { driver, from: driver.years[0], to: last } : { driver, from: Math.min(s.from, last), to: Math.min(s.to, last) };
-      });
-      if (sides?.includes(null)) sides = null;
+      const { teams, find } = teamsOf(careers);
+      everyone = { drivers: { list: careers.drivers, find: careers.find }, teams: { list: teams, find } };
+      for (const k of Object.keys(picked)) picked[k] = findAgain(picked[k], everyone[k]);
     }
   } catch (err) {
     console.error('[All time] Loading failed:', err);
     box.innerHTML = '<div class="no-data"><div class="no-data-text">The careers could not be loaded. Check your connection.</div><button type="button" class="text-btn">Try again</button></div>';
-    box.querySelector('button').onclick = () => showAllTime(box, name);
+    box.querySelector('button').onclick = () => showAllTime(box, which, name);
     return;
   }
-  const named = name && careers.find(name);
+  kind = which;
+  sides = picked[kind];
+  const named = name && find(name);
   if (named || !sides) {
-    const latest = careers.through[0], code = getFavorites().driver;
-    const first = named || (code && careers.drivers.find(d => d.name_acronym === code && d.years.at(-1) === latest)) || careers.find(PAIRS[0][0]);
-    const second = [sides?.[1].driver, careers.find(PAIRS[0][0]), careers.find(PAIRS[0][1])].find(d => d && d !== first);
-    sides = [whole(first), whole(second)];
+    const { driver, team } = getFavorites(), [one, two] = PAIRS()[0].map(find);
+    const favorite = isTeams() ? team && find(team) : driver && careers.drivers.find(d => d.name_acronym === driver && d.years.at(-1) === careers.through[0]);
+    const first = named || favorite || one;
+    sides = [whole(first), whole([sides?.[1].who, one, two].find(d => d && d !== first))];
   }
   if (!box.querySelector('.hc-picks')) build(box);
   draw();
@@ -78,12 +100,12 @@ function build(box) {
     if (!b) return;
     if (b.classList.contains('tl-swap')) sides.reverse();
     else if (b.dataset.pick) {
-      const i = Number(b.dataset.pick), driver = await findDriver(careers, sides[i].driver);
-      if (!driver) return;
-      sides[i] = whole(driver);
-      // The same driver twice: the first half of the career against the second
-      if (driver === sides[1 - i].driver && driver.years.length > 1) sides = halves(driver);
-    } else if (b.dataset.pair) sides = PAIRS[b.dataset.pair].map(name => whole(careers.find(name)));
+      const i = Number(b.dataset.pick), who = await findDriver({ drivers: everyone[kind].list }, sides[i].who, isTeams() ? FIND_TEAM : {});
+      if (!who) return;
+      sides[i] = whole(who);
+      // The same one twice: the first half of the career against the second
+      if (who === sides[1 - i].who && who.years.length > 1) sides = halves(who);
+    } else if (b.dataset.pair) sides = PAIRS()[b.dataset.pair].map(name => whole(find(name)));
     else if (b.dataset.frame) sides = frames().find(f => f.id === b.dataset.frame).sides;
     else if (b.dataset.choose) metric = b.dataset.choose;
     else return;
@@ -120,35 +142,36 @@ function build(box) {
   box._paint = paint;
 }
 
-function halves(driver) {
-  const { years } = driver, middle = Math.ceil(years.length / 2);
-  return [{ driver, from: years[0], to: years[middle - 1] }, { driver, from: years[middle], to: years.at(-1) }];
+function halves(who) {
+  const { years } = who, middle = Math.ceil(years.length / 2);
+  return [{ who, from: years[0], to: years[middle - 1] }, { who, from: years[middle], to: years.at(-1) }];
 }
 
-/** Ready-made choices of seasons for the two drivers on screen */
+/** Ready-made choices of seasons for the two on screen */
 function frames() {
-  const [a, b] = sides.map(s => s.driver);
+  const [a, b] = sides.map(s => s.who);
   if (a === b) return a.years.length > 1 ? [{ id: 'halves', label: 'First and second half', sides: halves(a) }] : [];
-  const list = [{ id: 'all', label: 'Whole careers', sides: [whole(a), whole(b)] }];
+  const list = [{ id: 'all', label: isTeams() ? 'All seasons' : 'Whole careers', sides: [whole(a), whole(b)] }];
   const shared = a.years.filter(y => b.years.includes(y));
-  if (shared.length) list.push({ id: 'shared', label: 'Same years', sides: [a, b].map(driver => ({ driver, from: shared[0], to: shared.at(-1) })) });
-  if (a.years.length >= 3 && b.years.length >= 3) list.push({ id: 'first', label: 'First 3 seasons', sides: [a, b].map(driver => ({ driver, from: driver.years[0], to: driver.years[2] })) });
-  const best = [a, b].map(driver => { const year = bestSeasonOf(careers, driver); return { driver, from: year, to: year }; });
+  if (shared.length) list.push({ id: 'shared', label: 'Same years', sides: [a, b].map(who => ({ who, from: shared[0], to: shared.at(-1) })) });
+  if (a.years.length >= 3 && b.years.length >= 3) list.push({ id: 'first', label: 'First 3 seasons', sides: [a, b].map(who => ({ who, from: who.years[0], to: who.years[2] })) });
+  const best = [a, b].map(who => { const year = bestSeasonOf(careers, who); return { who, from: year, to: year }; });
   return [...list, { id: 'best', label: 'Best season', sides: best }];
 }
 
 function sideHtml(side, i) {
-  const { driver, from, to } = side, options = (years, value) => years.map(y => `<option${y === value ? ' selected' : ''}>${y}</option>`).join('');
+  const { who, from, to } = side, name = esc(who.full_name), logo = who.isTeam && logoOf(who.full_name, who.years.at(-1), 76), options = (years, value) => years.map(y => `<option${y === value ? ' selected' : ''}>${y}</option>`).join('');
   return `
-    <button type="button" class="at-name" data-pick="${i}" aria-label="${esc(driver.full_name)}. Choose the ${i ? 'second' : 'first'} driver">
-      <img alt="" src="${esc(photoAt(now.photos[i], 80))}" data-img-error="hide">
-      <span><b>${esc(driver.full_name)}</b><small>${flagOf(driver)}<span>${esc(now.teams[i])}</span></small></span>
+    <button type="button" class="at-name" data-pick="${i}" aria-label="${name}. Choose the ${i ? 'second' : 'first'} ${who.isTeam ? 'team' : 'driver'}">
+      ${who.isTeam ? (logo ? `<img class="at-logo${logo.white ? ' is-white' : ''}" alt="" src="${esc(logo.url)}" data-img-error="hide">` : '<i class="ic ic-car at-logo" aria-hidden="true"></i>')
+    : `<img alt="" src="${esc(photoAt(now.photos[i], 80))}" data-img-error="hide">`}
+      <span><b>${name}</b><small>${flagOf(who)}<span>${esc(who.isTeam ? stretches(who.years) : now.teams[i])}</span></small></span>
       <i class="ic ic-search" aria-hidden="true"></i>
     </button>
     <div class="at-years">
-      <label><span>From</span><select data-end="from">${options(driver.years, from)}</select></label>
-      <label><span>to</span><select data-end="to">${options(driver.years, to)}</select></label>
-      <button type="button" class="text-btn" data-profile="${esc(driver.full_name)}">Full career</button>
+      <label><span>From</span><select data-end="from">${options(who.years, from)}</select></label>
+      <label><span>to</span><select data-end="to">${options(who.years, to)}</select></label>
+      <button type="button" class="text-btn" ${who.isTeam ? 'data-team-history' : 'data-profile'}="${name}">${who.isTeam ? 'Full history' : 'Full career'}</button>
     </div>`;
 }
 
@@ -160,12 +183,12 @@ function mainTeam(stats) {
 }
 
 function draw() {
-  const stats = sides.map(s => statsOf(careers, s.driver, s.from, s.to)), main = stats.map(mainTeam);
-  const colors = main.map(t => getTeamColor(t[1]));
+  picked[kind] = sides;
+  const stats = sides.map(s => statsOf(careers, s.who, s.from, s.to)), colors = stats.map((s, i) => readableColor(getTeamColor(isTeams() ? sides[i].who.color : mainTeam(s)[1])));
   colors[1] = separateColor(colors[0], colors[1], '#e8eaed');
-  const [a, b] = sides, same = a.driver === b.driver, family = !same && surname(a.driver) === surname(b.driver);
-  const names = sides.map(s => esc(same ? `${surname(s.driver)} ${span(s)}` : family ? s.driver.full_name : surname(s.driver)));
-  const photos = sides.map(s => photoOf({ ...s.driver, team_name: careers.teams[s.driver.seasons[s.to].t.at(-1)][0] }, s.to));
+  const [a, b] = sides, same = a.who === b.who, family = !same && shortOf(a.who) === shortOf(b.who);
+  const names = sides.map(s => esc(same ? `${shortOf(s.who)} ${span(s)}` : family ? s.who.full_name : shortOf(s.who)));
+  const photos = isTeams() ? [] : sides.map(s => photoOf({ ...s.who, team_name: careers.teams[s.who.seasons[s.to].t.at(-1)][0] }, s.to));
   const teams = stats.map(s => [...new Set(s.seasons.flatMap(x => x.teams))].map(t => careers.teams[t][0]));
   now = { stats, colors, names, photos, teams: teams.map(list => (list.length > 3 ? `${list.length} teams` : list.join(', '))) };
 
@@ -173,11 +196,11 @@ function draw() {
     el.style.setProperty('--team', colors[i]);
     el.innerHTML = sideHtml(sides[i], i);
   });
-  const isNow = list => list.every((s, i) => s.driver === sides[i].driver && s.from === sides[i].from && s.to === sides[i].to);
+  const isNow = list => list.every((s, i) => s.who === sides[i].who && s.from === sides[i].from && s.to === sides[i].to);
   $('.at-frames').innerHTML = `<span>Seasons</span>${frames().map(f => `<button type="button" data-frame="${f.id}" aria-pressed="${isNow(f.sides)}">${f.label}</button>`).join('')}`;
-  $('.at-pairs').innerHTML = `<span>Try</span>${PAIRS.map((pair, i) => {
-    const both = pair.map(name => careers.find(name));
-    return both.every(Boolean) ? `<button type="button" data-pair="${i}" aria-pressed="${both.every((d, k) => d === sides[k].driver)}">${both.map(d => esc(surname(d))).join(' and ')}</button>` : '';
+  $('.at-pairs').innerHTML = `<span>Try</span>${PAIRS().map((pair, i) => {
+    const both = pair.map(find);
+    return both.every(Boolean) ? `<button type="button" data-pair="${i}" aria-pressed="${both.every((d, k) => d === sides[k].who)}">${both.map(d => esc(shortOf(d))).join(' and ')}</button>` : '';
   }).join('')}`;
   $('#at-result').innerHTML = resultHtml(same);
   $('#h2h-alltime')._paint();
@@ -188,15 +211,19 @@ function resultHtml(same) {
   const both = key => [x[key], y[key]];
   const fixed = v => (v === null ? null : v.toFixed(1));
   // [label, values, how to write them, lower is better (null: neither is better)]
+  const points = ['Points', both('points'), v => v.toLocaleString('en')], teams = isTeams();
   const groups = [
-    ['In total', [
+    teams ? ['In total', [
+      ['Constructors\' titles', both('titles')], ['Drivers\' titles', both('driverTitles')], ['Races', both('races'), String, null], ['Wins', both('wins')],
+      ['Podiums', both('podiums')], ['Pole positions', both('poles')], ['First and second', both('oneTwos')], points
+    ]] : ['In total', [
       ['Titles', both('titles')], ['Races', both('races'), String, null], ['Wins', both('wins')], ['Podiums', both('podiums')],
-      ['Pole positions', both('poles')], ['Points', both('points'), v => v.toLocaleString('en')]
+      ['Pole positions', both('poles')], points
     ]],
     ['Per race', [
       ['Won', both('winShare'), percent], ['On the podium', both('podiumShare'), percent], ['From pole', both('poleShare'), percent],
-      ['Points per race', both('pointsPerRace'), fixed], ['Average finish', both('averageFinish'), fixed, true],
-      ['Did not finish', both('outShare'), percent, true], ['Best season', both('bestSeason'), v => (v === null ? null : ordinal(v)), true]
+      ['Points per race', both('pointsPerRace'), fixed], [teams ? 'Best car, on average' : 'Average finish', both('averageFinish'), fixed, true],
+      [teams ? 'Cars not finishing' : 'Did not finish', both('outShare'), percent, true], ['Best season', both('bestSeason'), v => (v === null ? null : ordinal(v)), true]
     ]],
     duel.met && [`Against each other, ${count(duel.met, 'race')}`, [
       ['Finished ahead', duel.race], ['Qualified ahead', duel.quali]
@@ -208,22 +235,22 @@ function resultHtml(same) {
     return `<tr><td class="${win === 0 ? 'is-ahead' : ''}">${text[0] ?? '–'}</td><th scope="row">${label}</th><td class="${win === 1 ? 'is-ahead' : ''}">${text[1] ?? '–'}</td></tr>`;
   };
 
-  const partial = i => (!same && sides[i].driver.years.length > stats[i].seasons.length ? ` (${span(sides[i])})` : '');
+  const partial = i => (!same && sides[i].who.years.length > stats[i].seasons.length ? ` (${span(sides[i])})` : '');
   const told = i => {
-    const { wins, races, titles, winShare } = stats[i], who = `<strong>${same ? names[i] : esc(sides[i].driver.full_name)}</strong>${partial(i)}`;
+    const { wins, races, titles, winShare } = stats[i], who = `<strong>${same ? names[i] : esc(sides[i].who.full_name)}</strong>${partial(i)}`;
     if (!wins) return `${who} did not win in ${count(races, 'race')}.`;
-    return `${who} won ${wins} of ${count(races, 'race')} (${percent(winShare)})${titles ? ` and ${count(titles, 'title')}` : ''}.`;
+    return `${who} won ${wins} of ${count(races, 'race')} (${percent(winShare)})${titles ? ` and ${!teams ? count(titles, 'title') : titles === 1 ? 'one constructors\' title' : `${titles} constructors' titles`}` : ''}.`;
   };
   const front = duel.race?.[1] > duel.race?.[0] ? 1 : 0;
   const met = same ? '' : !duel.met ? ' They never raced each other in these seasons.'
     : ` In the ${count(duel.met, 'race')} both took part in, ${duel.race[0] === duel.race[1] ? `each finished ahead ${count(duel.race[0], 'time')}` : `${names[front]} finished ahead ${count(duel.race[front], 'time')} and ${names[1 - front]} ${duel.race[1 - front]}`}.`;
 
-  const gone = careers.missing.filter(m => sides.some(s => m > s.driver.years[0] - 2 && m < s.driver.years.at(-1) + 2));
+  const gone = careers.missing.filter(m => sides.some(s => m > s.who.years[0] - 2 && m < s.who.years.at(-1) + 2));
   const credits = now.photos.map(photoCredit).map((c, i) => c && `${names[i]} by ${esc(c.author)}, <a href="${esc(c.page)}" target="_blank" rel="noopener">${esc(c.license)}, Wikimedia Commons</a>`).filter(Boolean);
   return `
     <div class="hc" style="--a:${colors[0]};--b:${colors[1]}">
       <p class="tl-headline">${told(0)} ${told(1)}${met}</p>
-      ${gone.length ? `<p class="tl-note">The results of ${gone.join(' and ')} are not in yet, so these careers are not complete.</p>` : ''}
+      ${gone.length ? `<p class="tl-note">The results of ${gone.join(' and ')} are not in yet, so these totals are not complete.</p>` : ''}
       <div class="hc-body">
         <table class="hc-score">
           <thead><tr><th scope="col">${names[0]}</th><td></td><th scope="col">${names[1]}</th></tr></thead>
@@ -233,12 +260,13 @@ function resultHtml(same) {
           <h4 class="rp-title">Race after race</h4>
           ${choice('What the graph counts', Object.entries(METRICS), metric)}
           <canvas class="at-graph" role="img" aria-label="${METRICS[metric]} after each race, ${names.join(' and ')}"></canvas>
-          <p class="rc-note">${METRICS[metric]} added up from each driver's first race in the chosen seasons, so both lines start at zero.</p>
+          <p class="rc-note">${METRICS[metric]} added up from ${teams ? 'each team' : 'each driver'}'s first race in the chosen seasons, so both lines start at zero.</p>
           <h4 class="rp-title">Season by season</h4>
           ${seasonsHtml()}
         </div>
       </div>
-      <p class="at-small">Points use today's system in every era: 25 for a win down to 1 for tenth, Grands Prix only. At the time, ${names[0]} scored ${x.scored.toLocaleString('en')} and ${names[1]} ${y.scored.toLocaleString('en')}, sprints included.
+      <p class="at-small">Points use today's system in every era: 25 for a win down to 1 for tenth, Grands Prix only${teams ? `, for the two best cars in each race. The constructors' championship began in 1958. A team counts under the name it raced with, also when it was sold or came back years later.`
+    : `. At the time, ${names[0]} scored ${x.scored.toLocaleString('en')} and ${names[1]} ${y.scored.toLocaleString('en')}, sprints included.`}
         Where no qualifying result is known, as in most races before 2003, the place on the grid counts. Results up to the ${esc(careers.through.join(' '))}.</p>
       ${credits.length ? `<p class="at-small">Photos: ${credits.join('; ')}. Cropped.</p>` : ''}
     </div>`;
@@ -251,17 +279,20 @@ function seasonsHtml() {
     ? [...new Set([...a, ...b].map(s => s.year))].sort((x, y) => x - y).map(year => [a, b].map(list => list.find(s => s.year === year)))
     : Array.from({ length: Math.max(a.length, b.length) }, (_, i) => [a[i], b[i]]);
   const cells = (s, other, side) => (!s ? '<td></td><td></td><td></td>' : `
-    <th scope="row">${s.year}<small>${s.teams.map(t => esc(careers.teams[t][0].replace(/ (F1 Team|Racing)$/, ''))).join(', ')}</small></th>
+    <th scope="row">${s.year}${isTeams() ? '' : `<small>${s.teams.map(t => esc(shortTeam(careers.teams[t][0]))).join(', ')}</small>`}</th>
     <td class="${s.place && other?.place && s.place < other.place ? `is-ahead is-${side}` : ''}">${s.champion ? '<i class="ic ic-trophy" role="img" aria-label="Champion"></i> ' : ''}${s.place ? ordinal(s.place) : '–'}${s.live ? '<small>so far</small>' : ''}</td>
     <td>${s.wins || '–'}</td>`);
-  return `
+  // Teams can have more than 70 seasons: the newest first, the rest folded
+  if (isTeams()) rows.reverse();
+  const table = part => `
     <table class="hc-races at-seasons">
       <thead>
         <tr>${now.names.map((n, i) => `<th colspan="3" scope="colgroup" class="is-${i ? 'b' : 'a'}">${n}</th>`).join('')}</tr>
         <tr>${'<th scope="col">Season</th><th scope="col">Place</th><th scope="col">Wins</th>'.repeat(2)}</tr>
       </thead>
-      <tbody>${rows.map(([x, y]) => `<tr>${cells(x, y, 'a')}${cells(y, x, 'b')}</tr>`).join('')}</tbody>
+      <tbody>${part.map(([x, y]) => `<tr>${cells(x, y, 'a')}${cells(y, x, 'b')}</tr>`).join('')}</tbody>
     </table>`;
+  return isTeams() && rows.length > 15 ? table(rows.slice(0, 12)) + fold(`All seasons (${rows.length})`, table(rows)) : table(rows);
 }
 
 // ── Graph ──
@@ -275,7 +306,7 @@ function drawGraph(canvas, hover) {
   const xTicks = [[0, 'Start']];
   for (let i = across; i < last; i += across) xTicks.push([i, String(i)]);
   xTicks.push([last, `${last} races`]);
-  const code = i => (sides[0].driver === sides[1].driver ? span(sides[i]) : surname(sides[i].driver));
+  const code = i => (sides[0].who === sides[1].who ? span(sides[i]) : shortOf(sides[i].who));
   const spots = drawRaceLines(canvas, {
     lines: data.map((d, i) => ({ dn: i, code: code(i), color: now.colors[i], lit: true, data: d })),
     bands: [], outside: true, from: 0, to: last, low: 0, high: high * 1.05, xTicks, hover,

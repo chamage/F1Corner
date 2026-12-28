@@ -5,6 +5,7 @@
 
 import { photoKey } from './driver-photos.js';
 import { isHidden, seenUntil } from './spoilers.js';
+import { teamStatsOf } from './team-stats.js';
 
 /** Today's points for a Grand Prix, used for every era so the numbers can be compared */
 const POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
@@ -45,7 +46,23 @@ function withoutHidden(file) {
   const table = drivers.filter(d => d.s[year]).map(d => ({ s: d.s[year], counts: Array.from({ length: 22 }, (_, i) => d.s[year].r.filter((v, j) => j % 3 === 1 && v === i + 1).length) }));
   table.sort((a, b) => b.s.pts - a.s.pts || b.counts.reduce((d, n, i) => d || n - a.counts[i], 0));
   table.forEach(({ s }, i) => { s.p = i + 1; });
-  return { ...file, drivers, live: seen ? year : null, through: seen ? [year, file.races[year][seen - 1]] : [year - 1, file.races[year - 1].at(-1)] };
+  const rows = drivers.filter(d => d.s[year]).map(d => { const { r, t, rt } = d.s[year]; return Array.from({ length: r.length / 3 }, (_, i) => [r[i * 3 + 1], 0, rt ? rt[i] : t[0]]); });
+  const places = { ...file.places, [year]: teamPlaces(rows, id => file.latest.teams[id][seen - 1]) };
+  return { ...file, drivers, places, live: seen ? year : null, through: seen ? [year, file.races[year][seen - 1]] : [year - 1, file.races[year - 1].at(-1)] };
+}
+
+/**
+ * The championship for teams: points, then the most wins, second places and so on.
+ * @param rows a list per driver of [place, start, team]; pointsOf: team => points
+ */
+export function teamPlaces(rows, pointsOf) {
+  const table = new Map();
+  for (const [place, , team] of rows.flat()) {
+    if (!table.has(team)) table.set(team, { team, points: pointsOf(team), counts: Array(30).fill(0) });
+    if (place) table.get(team).counts[place - 1]++;
+  }
+  const order = [...table.values()].sort((a, b) => b.points - a.points || b.counts.reduce((d, n, i) => d || n - a.counts[i], 0));
+  return Object.fromEntries(order.map(({ team }, i) => [team, i + 1]));
 }
 
 export function prepare(file) {
@@ -59,8 +76,9 @@ export function prepare(file) {
   return { ...file, drivers, find: name => drivers.find(d => d.key === personKey(name)) };
 }
 
-/** Everything about a driver between two seasons */
+/** Everything about a driver, or a team from team-stats.js, between two seasons */
 export function statsOf(file, driver, from, to) {
+  if (driver.isTeam) return teamStatsOf(file, driver, from, to);
   const seasons = driver.years.filter(y => y >= from && y <= to).map(year => {
     const { t, p, pts, r, poles = [], rt } = driver.seasons[year], races = [];
     for (let i = 0; i < r.length; i += 3) {
@@ -145,5 +163,5 @@ export function teammatesOf(file, driver, stats) {
   }).filter(m => m.met).sort((a, b) => b.met - a.met);
 }
 
-/** Where a driver stands among everyone since 1950 */
-export const rankOf = (file, driver, key) => 1 + file.drivers.filter(d => d[key] > driver[key]).length;
+/** Where a driver or team stands among all of them since 1950 */
+export const rankOf = (everyone, one, key) => 1 + everyone.filter(d => d[key] > one[key]).length;

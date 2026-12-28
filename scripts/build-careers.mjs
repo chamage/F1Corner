@@ -2,7 +2,8 @@
 // Worked out from data/old/ and data/season-*.json, so it needs no network. Runs after the scripts that make those.
 //   data/careers.json, see js/alltime.js for how it is read:
 //   { through: [year, race], missing: [years without a file], live: year still running or null,
-//     latest: { year, ends: [when each race ended] }, races: { year: [names] }, teams: [[name, colour]],
+//     latest: { year, ends: [when each race ended], teams: { team: [points after each race] } }, races: { year: [names] }, teams: [[name, colour]],
+//     places: { year: { team: constructors' championship place } }, from 1958,
 //     drivers: [{ n: [first, last], c: code, f: flag, s: { year: { t: [teams], p: championship place, pts, r: [race, place, qualifying, ...], poles: [races], rt: [team per race, only when there were several,
 //       sum: [points after each race, only for the latest year] } } }] }
 //   A place of 0 means not classified. Qualifying is the place on the grid where no qualifying result is known, 0 if neither is.
@@ -12,6 +13,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { currentTeamName, FIRST_OLD_SEASON, LAST_OLD_SEASON } from '../js/old-seasons.js';
 import { photoKey } from '../js/driver-photos.js';
+import { teamPlaces } from '../js/career-stats.js';
 
 const DATA = process.env.OUT_DIR || 'data';
 const readJson = async file => { try { return JSON.parse(await readFile(`${DATA}/${file}`, 'utf8')); } catch { return null; } };
@@ -26,7 +28,7 @@ const shortName = name => name.replace(/ Grand Prix$/, ' GP');
 export async function buildCareers() {
   globalThis.document ||= new EventTarget();
   const { getConstructorColor, translateNationalityToCountry } = await import('../js/api.js');
-  const drivers = new Map(), teams = new Map(), races = {}, missing = [];
+  const drivers = new Map(), teams = new Map(), races = {}, places = {}, missing = [];
   const nationalities = await readJson('nationalities.json') || {};
   let through = null, live = null, latest = null;
 
@@ -86,6 +88,9 @@ export async function buildCareers() {
       const d = drivers.get(personKey(row.full_name));
       if (d?.s[year]) d.s[year].p = row.position;
     }
+    // There was no championship for teams before 1958
+    const placed = year < 1958 ? [] : file.standings.constructors.filter(t => t.position && teams.has(currentTeamName(t.team_name)));
+    if (placed.length) places[year] = Object.fromEntries(placed.map(t => [teams.get(currentTeamName(t.team_name)).id, t.position]));
     through = [year, races[year].at(-1)];
   }
 
@@ -136,6 +141,10 @@ export async function buildCareers() {
         (r.results || []).filter(x => { const i = r.drivers.find(y => y.driver_number === x.driver_number); return i && personKey(`${i.first_name} ${i.last_name}`) === personKey(d.n.join(' ')); }))
         .reduce((total, x) => total + (x.points || 0), 0)));
     }
+    const inTeams = new Set([...drivers.values()].flatMap(d => d.s[year]?.t || []));
+    latest.teams = Object.fromEntries([...inTeams].map(id => [id, latest.ends.map(end => round2(season.races.filter(r => new Date(r.date_end) <= new Date(end)).flatMap(r =>
+      (r.results || []).filter(x => teams.get(r.drivers.find(y => y.driver_number === x.driver_number)?.team_name)?.id === id)).reduce((total, x) => total + (x.points || 0), 0)))]));
+    places[year] = teamPlaces([...drivers.values()].filter(d => d.s[year]).map(d => [...d.s[year].rows.values()]), id => latest.teams[id].at(-1));
     if (!file.finished) live = year;
     through = [year, races[year].at(-1)];
   }
@@ -147,7 +156,7 @@ export async function buildCareers() {
       [year, { ...s, pts: round2(s.pts), r: [...rows].sort((a, b) => a[0] - b[0]).flatMap(([race, [place, start]]) => [race, place, start]), ...(poles.length && { poles }), ...(sum && Number(year) === latest?.year && { sum }),
         ...(s.t.length > 1 && { rt: [...rows].sort((a, b) => a[0] - b[0]).map(([, row]) => row[2]) }) }]))
   })).filter(d => Object.keys(d.s).length);
-  return { source: 'Jolpica-F1 (CC BY-NC-SA 4.0) and OpenF1', through, missing, live, latest, races, teams: [...teams].map(([name, t]) => [name, t.colour]), drivers: list };
+  return { source: 'Jolpica-F1 (CC BY-NC-SA 4.0) and OpenF1', through, missing, live, latest, places, races, teams: [...teams].map(([name, t]) => [name, t.colour]), drivers: list };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {

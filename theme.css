@@ -1471,3 +1471,20 @@ button.ro-duel:hover { background: var(--raised); }
   .td-years button, .hide-switch { min-height: 44px; }
   .rd-hidden { padding: 16px; }
 }
+
+/* ── Teams in Compare ── */
+#h2h-mode { display: flex; flex-wrap: wrap; gap: 8px 12px; }
+.at-name > .at-logo { flex: none; width: 76px; height: 76px; padding: 14px; object-fit: contain; object-position: center; }
+.at-name > i.at-logo { padding: 0; -webkit-mask-size: 34px; mask-size: 34px; }
+.cp-logo { flex: none; align-self: center; width: 96px; height: 72px; margin-right: 22px; object-fit: contain; }
+.cp-names { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.cp-names button { min-height: 48px; padding: 6px 14px; border: 0; border-radius: 6px; background: var(--raised); color: var(--text-primary); font: 700 0.9rem/1.25 'Archivo', sans-serif; text-align: left; cursor: pointer; }
+.cp-names button:hover { background: var(--line); }
+.cp-names button[aria-current="true"] { background: var(--text-primary); color: var(--page); }
+.cp-names small { display: block; font-size: 0.78rem; font-weight: 500; opacity: 0.75; }
+.cp-seasons td:nth-child(2) { max-width: 260px; }
+@media (max-width: 640px) {
+  .at-name > .at-logo { width: 64px; height: 64px; padding: 8px; }
+  .cp-logo { width: 64px; height: 48px; margin-right: 12px; }
+  .cp .pf-stats dd:not(.pf-note) { font-size: 1.4rem; }
+}
