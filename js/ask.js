@@ -49,9 +49,9 @@ export function ask({ title, text, options, no = 'Cancel' }) {
     };
     // Keys belong to this window, not to the page or a window below
     box.onkeydown = e => e.stopPropagation();
-    window.addEventListener('hashchange', cancel);
+    window.addEventListener('pitcorner:page', cancel);
     box.onclose = () => {
-      window.removeEventListener('hashchange', cancel);
+      window.removeEventListener('pitcorner:page', cancel);
       box.remove();
       resolve(answer);
     };

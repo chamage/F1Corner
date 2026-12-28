@@ -5,6 +5,11 @@
 
 /** [version, date, lines] */
 export const CHANGELOG = [
+  ["v4.12.0", "December 28, 2026", [
+    "Every page has its own address, such as pitcorner.com/standings or pitcorner.com/f1-grid, so you can save it or send it to a friend. Old links still work.",
+    "Links to PitCorner show a proper picture and description in chats and in search results.",
+    "All pages are listed at the bottom of the site."
+  ]],
   ["v4.11.0", "December 28, 2026", [
     "Driver link, a new daily game: get from one driver to another by naming teammates, step by step. You have ten names, and the game says how short the chain can be.",
     "Predict the podium has its own page. You find it next to the race on Home, at the top of Races and in the menu on a phone. Your picks and points are still there.",

@@ -10,6 +10,7 @@ import { getSeasonData } from './season-data.js';
 import { isPast, isThisWeek, formatDateRange, getTeamColor, textOn, $ } from './utils.js';
 import { isUnseen } from './spoilers.js';
 import { showWeekendTimes } from './weekend-times.js';
+import { goTo } from './router.js';
 
 let onRaceSelect = null;
 let pendingMeetingSelection = null;
@@ -28,10 +29,7 @@ export function setRaceSelectHandler(handler) {
  */
 export function selectCalendarMeeting(meetingKey, sessionKey, meetingInfo) {
   const container = $('#calendar-scroll');
-  const targetTab = '#calendar';
-  if (window.location.hash !== targetTab) {
-    window.location.hash = targetTab;
-  }
+  goTo('calendar');
 
   const card = container ? container.querySelector(`.race-card[data-meeting-key="${meetingKey}"]`) : null;
   if (card) {

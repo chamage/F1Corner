@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pitcorner-shell-v178'; // v178: Driver link
+const CACHE_NAME = 'pitcorner-shell-v179'; // v179: an address for every page
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -11,6 +11,8 @@ const STATIC_ASSETS = [
   './js/sw-register.js',
   './js/api.js',
   './js/utils.js',
+  './js/pages.js',
+  './js/router.js',
   './js/ask.js',
   './js/season-data.js',
   './js/db.js',

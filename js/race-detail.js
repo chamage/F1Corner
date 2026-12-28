@@ -22,6 +22,7 @@ import { renderIncidents } from './race-incidents.js';
 import { showWeekendTimes } from './weekend-times.js';
 import { showButton } from './spoiler-switch.js';
 import { isHidden, isHiding } from './spoilers.js';
+import { goTo } from './router.js';
 
 let currentTab = 'results';
 let opened = null; // [sessionKey, meetingInfo] on screen or loading
@@ -1069,7 +1070,7 @@ export async function loadRaceDetail(sessionKey, meetingInfo, { scroll = true } 
     const roundEnds = new Map((seasonData.races || []).filter(r => r.results?.length).map(r => [String(r.meeting_key), r.date_end]));
     const round = [...roundEnds].sort((a, b) => new Date(a[1]) - new Date(b[1])).findIndex(([key]) => key === String(meetingInfo.meeting_key)) + 1;
     const showStandings = round ? () => {
-      window.location.hash = '#standings';
+      goTo('standings');
       setStandingsRound(round);
     } : null;
 

@@ -6,6 +6,7 @@
 
 import { ordinal, textOn } from './utils.js';
 import { isCutout, photoAt, photoCredit } from './driver-photos.js';
+import { goTo } from './router.js';
 
 const OUT_WORDS = { DNF: 'retired', DNS: 'did not start', DSQ: 'was disqualified' };
 
@@ -137,7 +138,7 @@ export function openProfile(p) {
   modal.querySelectorAll('[data-open-team]').forEach(b => b.addEventListener('click', () => p.onTeam(b.dataset.openTeam)));
   modal.querySelectorAll('[data-compare]').forEach(b => b.addEventListener('click', () => {
     closeProfile();
-    window.location.hash = '#h2h';
+    goTo('h2h');
   }));
   modal.querySelectorAll('.pf-more').forEach(b => b.addEventListener('click', () => {
     b.previousElementSibling.querySelectorAll('[hidden]').forEach(li => { li.hidden = false; });

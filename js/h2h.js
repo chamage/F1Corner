@@ -13,6 +13,7 @@ import { choice } from './race-parts.js';
 import { showAllTime } from './alltime.js';
 import { showCareer } from './career.js';
 import { showTeamCareer } from './team-career.js';
+import { goTo } from './router.js';
 
 let drivers = [];
 let season = null;
@@ -68,7 +69,7 @@ document.addEventListener('click', e => {
   const link = e.target.closest('[data-career], [data-profile], [data-team-history], [data-team-compare]');
   if (!link) return;
   closeProfile();
-  window.location.hash = '#h2h';
+  goTo('h2h');
   const { profile, career, teamHistory, teamCompare } = link.dataset;
   if (teamHistory || teamCompare) setMode(teamHistory ? 'one' : 'all', teamHistory || teamCompare, 'teams');
   else setMode(profile ? 'one' : 'all', profile || career, 'drivers');

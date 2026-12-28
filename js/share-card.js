@@ -263,9 +263,9 @@ export function showCard(blob, { name, text }) {
     if (e.target === box && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) close();
   };
   box.onkeydown = e => e.stopPropagation();
-  window.addEventListener('hashchange', close);
+  window.addEventListener('pitcorner:page', close);
   box.onclose = () => {
-    window.removeEventListener('hashchange', close);
+    window.removeEventListener('pitcorner:page', close);
     box.remove();
     setTimeout(() => URL.revokeObjectURL(url), 60000); // a download may still be reading it
   };

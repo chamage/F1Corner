@@ -150,7 +150,7 @@ function chartBlock(container, cache, o) {
   const full = on => {
     if (on === root.classList.contains('is-full')) return;
     if (on) { root.before(place); document.body.append(root); } else if (place.isConnected) place.replaceWith(root); else root.remove();
-    window[on ? 'addEventListener' : 'removeEventListener']('hashchange', leavePage);
+    window[on ? 'addEventListener' : 'removeEventListener']('pitcorner:page', leavePage);
     document[on ? 'addEventListener' : 'removeEventListener']('keydown', escape);
     root.classList.toggle('is-full', on);
     document.documentElement.classList.toggle('rc-open', on);

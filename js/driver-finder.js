@@ -69,8 +69,8 @@ export function findDriver(careers, current, { title = 'Choose a driver', none =
         (next < 0 ? input : buttons[Math.min(next, buttons.length - 1)])?.focus();
       }
     };
-    window.addEventListener('hashchange', cancel);
-    box.onclose = () => { window.removeEventListener('hashchange', cancel); box.remove(); resolve(answer); };
+    window.addEventListener('pitcorner:page', cancel);
+    box.onclose = () => { window.removeEventListener('pitcorner:page', cancel); box.remove(); resolve(answer); };
     document.body.append(box);
     list();
     box.showModal();

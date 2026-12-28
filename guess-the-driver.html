@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<!-- Made from index.html by scripts/build-pages.mjs. Change that file instead. -->
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <!-- Only code from this site may run, and it may only talk to the services listed here -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://api.openf1.org https://api.jolpi.ca https://api.pitcorner.com https://cloudflareinsights.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Guess the driver: a new F1 puzzle every day | PitCorner</title>
+  <meta name="description" content="Who is the mystery F1 driver of the day? You have eight guesses, and each one shows how close you are. Free, no account.">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+
+  <!-- Open Graph -->
+  <meta property="og:site_name" content="PitCorner">
+  <meta property="og:title" content="Guess the driver: a new F1 puzzle every day | PitCorner">
+  <meta property="og:description" content="Who is the mystery F1 driver of the day? You have eight guesses, and each one shows how close you are. Free, no account.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://pitcorner.com/guess-the-driver">
+  <meta property="og:image" content="https://pitcorner.com/preview.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="PitCorner: F1 standings, results and daily games">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="https://pitcorner.com/guess-the-driver">
+
+  <!-- Tells search engines the name of the site. scripts/build-pages.mjs puts something else here on the other pages. -->
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "PitCorner",
+      "item": "https://pitcorner.com/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Guess the driver",
+      "item": "https://pitcorner.com/guess-the-driver"
+    }
+  ]
+}
+  </script>
+
+  <!-- Preload fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+
+  <!-- Favicon & Brand Icons -->
+  <link rel="icon" href="/logo.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+  <link rel="icon" type="image/png" sizes="512x512" href="/icon-512.png">
+
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..900&display=swap">
+  <link rel="stylesheet" href="index.css">
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="whatif.css">
+  <link rel="stylesheet" href="profile.css">
+
+  <!-- PWA & Mobile Optimization -->
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#1a1c20">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="apple-touch-icon" href="/icon-192.png">
+</head>
+<body>
+
+  <!-- API Live Loading Banner (fixed overlay) -->
+  <div id="api-loading-banner" class="api-loading-banner" role="status">
+    <div class="api-loading-inner">
+      <div class="api-loading-spinner">
+        <i class="ic ic-signal" aria-hidden="true"></i>
+      </div>
+      <div class="api-loading-text">
+        <strong>Loading season</strong>
+        <span>Getting the latest results.</span>
+      </div>
+      <button class="api-loading-dismiss" aria-label="Dismiss">
+        <i class="ic ic-close" aria-hidden="true"></i>
+      </button>
+    </div>
+    <div class="api-loading-progress"><div class="api-loading-progress-bar"></div></div>
+  </div>
+
+
+  <!-- ── Navigation ── -->
+  <nav class="nav" id="main-nav">
+    <div class="nav-inner">
+      <a href="./" class="nav-logo">
+        <div class="nav-logo-icon">PIT</div>
+        <div class="nav-logo-text">Pit<span>Corner</span></div>
+      </a>
+
+      <ul class="nav-links">
+        <li><a href="./"><i class="ic ic-home" aria-hidden="true"></i><span>Home</span></a></li>
+        <li><a href="standings"><i class="ic ic-podium" aria-hidden="true"></i><span>Standings</span></a></li>
+        <li><a href="races"><i class="ic ic-flag" aria-hidden="true"></i><span>Races</span></a></li>
+        <li><a href="compare"><i class="ic ic-compare" aria-hidden="true"></i><span>Compare</span></a></li>
+        <li><a href="what-if"><i class="ic ic-whatif" aria-hidden="true"></i><span>What if</span></a></li>
+      </ul>
+
+      <div class="nav-right">
+        <button id="nav-favorites-btn" class="nav-action-btn fav-nav-btn" title="Pin Favorite Driver &amp; Team">
+          <i class="ic ic-star" id="nav-fav-icon" aria-hidden="true"></i><span id="nav-fav-label">Favorites</span>
+        </button>
+        <button id="nav-changelog-btn" class="nav-action-btn" title="Changelog">
+          <i class="ic ic-history" aria-hidden="true"></i><span>Changelog</span>
+        </button>
+        <button id="nav-roadmap-btn" class="nav-action-btn" title="Roadmap">
+          <i class="ic ic-map" aria-hidden="true"></i><span>Roadmap</span>
+        </button>
+        <div class="year-selector">
+          <span class="year-selector-label">Season</span>
+          <button id="year-select-trigger" class="year-select-btn" title="Choose season" aria-label="Choose season">
+            <span id="current-year-display">2026</span>
+            <i class="ic ic-chevdown" aria-hidden="true"></i>
+          </button>
+        </div>
+        <button class="nav-toggle" id="nav-toggle" aria-label="Menu" aria-controls="mobile-menu" aria-expanded="false">
+          <span></span><span></span><span></span>
+        </button>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Mobile Menu -->
+  <div class="mobile-menu" id="mobile-menu">
+    <a href="guess-the-driver"><i class="ic ic-helmet" aria-hidden="true"></i><span>Games</span></a>
+    <a href="predict-the-podium"><i class="ic ic-podium" aria-hidden="true"></i><span>Predict the podium</span></a>
+    <button type="button" data-opens="footer-changelog-btn"><i class="ic ic-history" aria-hidden="true"></i><span>Changelog</span></button>
+    <button type="button" data-opens="footer-roadmap-btn"><i class="ic ic-map" aria-hidden="true"></i><span>Roadmap</span></button>
+    <button type="button" data-opens="footer-feedback-btn"><i class="ic ic-chat" aria-hidden="true"></i><span>Send feedback</span></button>
+    <button type="button" data-opens="footer-support-btn"><i class="ic ic-mug" aria-hidden="true"></i><span>Support PitCorner</span></button>
+  </div>
+
+  <!-- ── App Container ── -->
+  <div class="app-container">
+
+    <!-- ══ SECTION 1: Season Command Center ══ -->
+    <section class="section hero cmd-section" id="dashboard">
+      <div class="hero-content cmd-shell">
+
+        <header class="home-head">
+          <h1 class="home-title" id="hero-badge-text">F1 2026 season</h1>
+          <div class="season-ticks">
+            <div class="season-ticks-bar" id="season-ticks-bar"><div class="progress-fill" id="progress-fill" style="width:0%"></div></div>
+            <span id="progress-completed">Loading</span>
+          </div>
+          <button type="button" class="hide-switch" data-hide-switch></button>
+        </header>
+
+        <!-- Filled by js/games.js -->
+        <nav class="home-games" id="home-games" aria-label="Games"></nav>
+
+        <div class="home-grid">
+          <section class="tower" id="cmd-wdc-card" aria-labelledby="tower-drivers-title">
+            <div class="tower-head">
+              <h2 id="tower-drivers-title"><i class="ic ic-helmet" aria-hidden="true"></i>Drivers</h2>
+              <button type="button" id="cmd-goto-drivers" class="text-btn">Full table</button>
+            </div>
+            <div id="cmd-wdc-list" class="tower-list"></div>
+          </section>
+
+          <section class="tower" id="cmd-wcc-card" aria-labelledby="tower-teams-title">
+            <div class="tower-head">
+              <h2 id="tower-teams-title"><i class="ic ic-car" aria-hidden="true"></i>Teams</h2>
+              <button type="button" id="cmd-goto-constructors" class="text-btn">Full table</button>
+            </div>
+            <div id="cmd-wcc-list" class="tower-list"></div>
+          </section>
+
+          <section class="race-now" id="cmd-race-center" aria-label="Latest and next race">
+            <div id="latest-race-info" class="cmd-race-body"></div>
+            <!-- Filled by js/podium.js, also on Races -->
+            <a class="pp-entry" href="predict-the-podium" data-podium-entry></a>
+            <dl class="season-facts" id="hero-stats">
+              <div hidden><dt>Races run</dt><dd id="stat-races">–</dd></div>
+              <div><dt><i class="ic ic-sprint" aria-hidden="true"></i>Sprints run</dt><dd id="stat-sprints">–</dd></div>
+              <div><dt><i class="ic ic-overtake" aria-hidden="true"></i>Overtakes, last 3 races</dt><dd id="stat-overtakes">–</dd></div>
+              <div><dt><i class="ic ic-stopwatch" aria-hidden="true"></i>Fastest lap this season</dt><dd id="stat-fastest">–</dd></div>
+            </dl>
+          </section>
+        </div>
+
+        <div id="cmd-favorites-strip" class="cmd-favorites-strip" style="display:none;"></div>
+
+        <!-- Filled by js/on-this-day.js -->
+        <section class="this-day" id="on-this-day" aria-labelledby="on-this-day-title" hidden></section>
+
+        <!-- Points race by race, filled by points-race.js -->
+        <div class="glass-card reveal points-tracker-card" id="points-race"></div>
+      </div>
+    </section>
+
+    <!-- ══ SECTION 2: Championship Standings ══ -->
+    <section class="section reveal" id="standings">
+      <h1 class="section-title">F1 standings</h1>
+
+      <div class="standings-toolbar">
+        <div class="standings-toolbar-left">
+          <div class="standings-toggle">
+            <button class="active" id="standings-drivers-btn"><i class="ic ic-helmet" aria-hidden="true"></i>Drivers</button>
+            <button id="standings-constructors-btn"><i class="ic ic-car" aria-hidden="true"></i>Teams</button>
+          </div>
+
+          <!-- Standings Table / Heatmap View Switcher -->
+          <div class="standings-view-toggle">
+            <button class="active" id="standings-view-table-btn" title="View Standings Table"><i class="ic ic-list" aria-hidden="true"></i>Table</button>
+            <button id="standings-view-heatmap-btn" title="How often each driver finished in each position"><i class="ic ic-matrix" aria-hidden="true"></i>Finishes</button>
+            <button id="standings-view-odds-btn" title="Who was going to win the title, round by round"><i class="ic ic-dice" aria-hidden="true"></i>Title odds</button>
+          </div>
+        </div>
+
+        <div class="standings-toolbar-right">
+          <!-- Standings Search / Filter Input -->
+          <div class="standings-search-box">
+            <i class="ic ic-search" aria-hidden="true"></i>
+            <input type="text" id="standings-search-input" placeholder="Find a driver or team" aria-label="Filter standings table">
+            <button type="button" id="standings-search-clear" aria-label="Clear filter" style="display:none;">
+              <i class="ic ic-close" aria-hidden="true"></i>
+            </button>
+          </div>
+
+          <div class="standings-round-control" id="standings-round-control" style="display:none;">
+            <div class="round-control-label">
+              <i class="ic ic-history" aria-hidden="true"></i>
+              <span>After</span>
+            </div>
+            <div class="round-selector-group">
+              <button class="round-step-btn" id="standings-round-prev" title="Previous race" aria-label="Previous race">
+                <i class="ic ic-prev" aria-hidden="true"></i>
+              </button>
+              <select id="standings-round-select" class="standings-round-select" aria-label="Select championship round">
+              </select>
+              <button class="round-step-btn" id="standings-round-next" title="Next race" aria-label="Next race">
+                <i class="ic ic-next" aria-hidden="true"></i>
+              </button>
+              <button class="round-reset-btn" id="standings-round-reset" title="Jump to latest completed race" style="display:none;">
+                <i class="ic ic-latest" aria-hidden="true"></i> Latest
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="glass-card" style="margin-bottom: var(--space-lg);">
+        <div id="standings-content">
+          <div class="skeleton skeleton-row"></div>
+          <div class="skeleton skeleton-row"></div>
+          <div class="skeleton skeleton-row"></div>
+        </div>
+      </div>
+
+      <!-- Heatmap Card -->
+      <div class="glass-card">
+        <div class="panel-header" style="margin-bottom: var(--space-md); border-bottom: 1px solid var(--border-subtle); padding-bottom: var(--space-md); flex-wrap:nowrap;">
+          <h3><i class="ic ic-matrix" aria-hidden="true"></i>Finishing positions</h3>
+        </div>
+        <div id="standings-heatmap-content">
+          <div class="skeleton skeleton-row"></div>
+          <div class="skeleton skeleton-row"></div>
+        </div>
+      </div>
+
+      <div class="glass-card" style="display:none">
+        <div id="standings-odds-content"></div>
+      </div>
+    </section>
+
+    <!-- ══ SECTION 3: Race Calendar ══ -->
+    <section class="section reveal" id="calendar">
+      <div class="calendar-header-bar">
+        <div>
+          <h1 class="section-title">F1 races</h1>
+          <p class="section-subtitle" style="margin-bottom:0;">Open a finished race for results and analysis, or an upcoming one for session times.</p>
+        </div>
+        <div class="calendar-actions-wrap">
+          <!-- Filter Chips -->
+          <div class="calendar-filters" id="calendar-filters">
+            <button type="button" class="cal-filter-btn active" data-filter="all">All</button>
+            <button type="button" class="cal-filter-btn" data-filter="completed"><i class="ic ic-check" aria-hidden="true"></i> Completed</button>
+            <button type="button" class="cal-filter-btn" data-filter="upcoming"><i class="ic ic-clock" aria-hidden="true"></i> Upcoming</button>
+            <button type="button" class="cal-filter-btn" data-filter="sprint"><i class="ic ic-sprint" aria-hidden="true"></i> Sprint</button>
+          </div>
+
+          <button type="button" class="hide-switch" data-hide-switch></button>
+
+          <!-- View Mode Toggle: Carousel vs Grid -->
+          <div class="calendar-view-toggle">
+            <button type="button" id="cal-view-carousel" class="active" title="Horizontal Carousel View" aria-label="Carousel view">
+              <i class="ic ic-wide" aria-hidden="true"></i>
+            </button>
+            <button type="button" id="cal-view-grid" title="Responsive Grid View" aria-label="Grid view">
+              <i class="ic ic-tiles" aria-hidden="true"></i>
+            </button>
+          </div>
+
+          <div class="calendar-nav-controls">
+            <button type="button" class="cal-step-btn" id="cal-scroll-prev" title="Scroll earlier races" aria-label="Scroll earlier races">
+              <i class="ic ic-prev" aria-hidden="true"></i>
+            </button>
+            <button type="button" class="cal-latest-btn" id="cal-jump-latest" title="Jump to current or latest race">
+              <i class="ic ic-locate" aria-hidden="true"></i> Latest
+            </button>
+            <button type="button" class="cal-step-btn" id="cal-scroll-next" title="Scroll upcoming races" aria-label="Scroll upcoming races">
+              <i class="ic ic-next" aria-hidden="true"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <a class="pp-entry" href="predict-the-podium" data-podium-entry></a>
+
+      <div class="calendar-scroll" id="calendar-scroll">
+        <div class="skeleton skeleton-card" style="flex:0 0 240px;height:260px;"></div>
+        <div class="skeleton skeleton-card" style="flex:0 0 240px;height:260px;"></div>
+        <div class="skeleton skeleton-card" style="flex:0 0 240px;height:260px;"></div>
+        <div class="skeleton skeleton-card" style="flex:0 0 240px;height:260px;"></div>
+      </div>
+    </section>
+
+    <section class="section reveal" id="race-detail" style="display:none;">
+      <div class="rh">
+        <div class="rh-title">
+          <div id="race-detail-header"><h3 class="race-detail-title">Select a race above</h3></div>
+          <p class="rh-weather" id="race-weather-bar"></p>
+        </div>
+        <div class="rh-sessions">
+          <div id="race-session-pills" role="group" aria-label="Session"></div>
+          <details class="rh-more" id="race-more" hidden>
+            <summary aria-label="More for this race"><i class="ic ic-dots" aria-hidden="true"></i></summary>
+            <div>
+              <button type="button" data-act="times"><i class="ic ic-calendar" aria-hidden="true"></i>Session times</button>
+              <button type="button" data-act="standings"><i class="ic ic-podium" aria-hidden="true"></i>Standings after this race</button>
+              <button type="button" data-act="reload"><i class="ic ic-reload" aria-hidden="true"></i>Reload data</button>
+            </div>
+          </details>
+        </div>
+      </div>
+
+      <div id="race-hidden"></div>
+
+      <div class="race-detail-tabs" id="race-detail-tabs">
+        <button class="active" data-tab="results">Results</button>
+        <button data-tab="grid">Grid</button>
+        <button data-tab="gaps">Quali gaps</button>
+        <button data-tab="laptimes">Lap times</button>
+        <button data-tab="telemetry">Telemetry</button>
+        <button data-tab="track" style="display:none">3D track</button>
+        <button data-tab="positions">Positions</button>
+        <button data-tab="strategy">Strategy</button>
+        <button data-tab="overtakes">Overtakes</button>
+        <button data-tab="incidents">Incidents</button>
+      </div>
+
+      <div class="glass-card">
+        <div id="race-detail-content">
+          <div class="no-data">
+            <div class="no-data-icon"><i class="ic ic-car" aria-hidden="true"></i></div>
+            <div class="no-data-text">Choose a finished race above</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ══ SECTION 5: Head-to-Head ══ -->
+    <section class="section reveal" id="h2h">
+      <h1 class="section-title">Compare F1 drivers and teams</h1>
+
+      <div id="h2h-mode"></div>
+      <div id="h2h-alltime" hidden></div>
+      <div id="h2h-career" hidden></div>
+      <div id="h2h-content">
+        <div class="skeleton skeleton-row"></div>
+        <div class="skeleton skeleton-row"></div>
+        <div class="skeleton skeleton-row"></div>
+      </div>
+    </section>
+
+    <!-- ══ The games, filled by js/games.js ══ -->
+    <section class="section reveal active-tab" id="daily">
+      <h1 class="section-title" id="game-title">Guess the driver</h1>
+      <nav class="tk-switch gm-tabs" id="game-tabs" aria-label="Games"></nav>
+      <div id="daily-game"><div class="skeleton skeleton-row"></div><div class="skeleton skeleton-row"></div></div>
+      <p id="daily-said" class="sr-only" role="status"></p>
+    </section>
+
+    <!-- ══ SECTION 6: Alternate History Sandbox ══ -->
+    <section class="section reveal" id="althistory">
+      <h1 class="section-title">What if?</h1>
+      <p class="section-subtitle">Change results, line-ups or rules and see who would have won. Everything is saved as you go.</p>
+
+      <!-- Filled by js/alt-history.js -->
+      <div id="whatif" class="whatif is-loading">
+        <div id="wi-head" class="wi-head"></div>
+        <div id="wi-verdict" class="wi-verdict" aria-live="polite"><p class="wi-headline">Loading the season…</p></div>
+        <div id="wi-ideas" class="wi-ideas"></div>
+        <div id="wi-strip" class="wi-strip" role="group" aria-label="Rounds. Choose one to edit its result."></div>
+
+        <div class="wi-work">
+          <section class="wi-box" aria-label="Your changes">
+            <div id="wi-panel-tabs" class="wi-tabs"></div>
+            <div id="wi-panel"></div>
+          </section>
+          <section class="wi-box" aria-label="Outcome">
+            <div id="wi-view-tabs" class="wi-tabs"></div>
+            <div id="wi-view" class="wi-view"></div>
+            <div id="wi-chart" hidden>
+              <div id="wi-chart-tools"></div>
+              <div class="wi-canvas-wrap">
+                <canvas id="wi-canvas" role="img" aria-label="Championship points after each round"></canvas>
+                <div id="wi-tip" class="chart-tooltip"></div>
+              </div>
+              <div id="wi-legend" class="wi-legend" role="group" aria-label="Lines to show"></div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <!-- ── Footer ── -->
+  <footer class="footer">
+    <p class="footer-text">
+      <strong>PitCorner</strong> — Made for F1 fans<br>
+      Data powered by <a href="https://openf1.org" target="_blank" rel="noopener">OpenF1</a> &amp; <a href="https://api.jolpi.ca/ergast/" target="_blank" rel="noopener">Ergast F1</a> APIs<br>
+      <small>Not affiliated with Formula 1, FIA, or any F1 teams. F1 and related marks are trademarks of Formula One Licensing B.V.</small>
+    </p>
+    <nav class="footer-pages" aria-label="All pages">
+      <a href="standings">Standings</a>
+      <a href="races">Races</a>
+      <a href="compare">Compare drivers and teams</a>
+      <a href="what-if">What if</a>
+      <a href="guess-the-driver">Guess the driver</a>
+      <a href="f1-grid">F1 grid</a>
+      <a href="guess-the-track">Guess the track</a>
+      <a href="driver-link">Driver link</a>
+      <a href="predict-the-podium">Predict the podium</a>
+    </nav>
+    <div style="margin-top:16px; display:flex; gap:12px; justify-content:center; flex-wrap:wrap;">
+      <button id="footer-changelog-btn" class="footer-action-btn"><i class="ic ic-history" aria-hidden="true"></i> Changelog</button>
+      <button id="footer-roadmap-btn" class="footer-action-btn"><i class="ic ic-map" aria-hidden="true"></i> Roadmap</button>
+      <button id="footer-feedback-btn" class="footer-action-btn"><i class="ic ic-chat" aria-hidden="true"></i> Send Feedback</button>
+      <button id="footer-support-btn" class="footer-action-btn"><i class="ic ic-mug" aria-hidden="true"></i> Support Me</button>
+      <button id="footer-privacy-btn" class="footer-action-btn"><i class="ic ic-shield" aria-hidden="true"></i> Privacy Policy</button>
+    </div>
+    <div id="cache-status" style="margin-top:16px;font-size:0.74rem;color:var(--text-muted);display:flex;align-items:center;justify-content:center;gap:8px;">
+      <span id="cache-info"></span>
+      <button id="clear-cache-btn" style="background:var(--bg-glass);border:1px solid var(--border-subtle);color:var(--text-muted);padding:3px 10px;border-radius:100px;font-size:0.74rem;cursor:pointer;font-family:inherit;transition:all 150ms ease;">Clear saved data</button>
+    </div>
+  </footer>
+
+  <!-- Mobile Bottom Quick-Access Dock (< 900px) -->
+  <nav class="mobile-bottom-nav" id="mobile-bottom-nav" aria-label="Mobile Quick Navigation">
+    <a href="./" class="active"><i class="ic ic-home" aria-hidden="true"></i><span>Home</span></a>
+    <a href="standings"><i class="ic ic-podium" aria-hidden="true"></i><span>Standings</span></a>
+    <a href="races"><i class="ic ic-flag" aria-hidden="true"></i><span>Races</span></a>
+    <a href="compare"><i class="ic ic-compare" aria-hidden="true"></i><span>Compare</span></a>
+    <a href="what-if"><i class="ic ic-whatif" aria-hidden="true"></i><span>What if</span></a>
+  </nav>
+
+  <!-- Floating Back to Top Button -->
+  <button id="back-to-top-btn" class="back-to-top-btn" aria-label="Back to Top">
+    <i class="ic ic-chevup" aria-hidden="true"></i>
+  </button>
+
+  <script type="module" src="js/app.js"></script>
+  <script src="js/sw-register.js"></script>
+</body>
+</html>

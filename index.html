@@ -5,18 +5,33 @@
   <!-- Only code from this site may run, and it may only talk to the services listed here -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://api.openf1.org https://api.jolpi.ca https://api.pitcorner.com https://cloudflareinsights.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>PitCorner — Formula 1 Season Stats &amp; Analytics</title>
-  <meta name="description" content="Your all-in-one Formula 1 fan dashboard. Live standings, race analytics, head-to-head comparisons, pit strategies, and more. Powered by OpenF1 data.">
-  <meta name="robots" content="index, follow">
+  <title>PitCorner: F1 standings, race results and daily games</title>
+  <meta name="description" content="Follow the F1 season with standings, race results, lap times and strategy. Compare any drivers since 1950 and play new F1 games every day. Free, no account.">
+  <meta name="robots" content="index, follow, max-image-preview:large">
 
   <!-- Open Graph -->
-  <meta property="og:title" content="PitCorner — Formula 1 Season Stats &amp; Analytics">
-  <meta property="og:description" content="Premium F1 fan dashboard with standings, race deep-dives, head-to-head comparisons, and more.">
+  <meta property="og:site_name" content="PitCorner">
+  <meta property="og:title" content="PitCorner: F1 standings, race results and daily games">
+  <meta property="og:description" content="Follow the F1 season with standings, race results, lap times and strategy. Compare any drivers since 1950 and play new F1 games every day. Free, no account.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://pitcorner.com/">
-  <meta property="og:image" content="https://pitcorner.com/icon-512.png">
-  <meta name="twitter:card" content="summary">
+  <meta property="og:image" content="https://pitcorner.com/preview.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="PitCorner: F1 standings, results and daily games">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="canonical" href="https://pitcorner.com/">
+
+  <!-- Tells search engines the name of the site. scripts/build-pages.mjs puts something else here on the other pages. -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      { "@type": "WebSite", "@id": "https://pitcorner.com/#site", "name": "PitCorner", "alternateName": ["Pit Corner", "pitcorner.com"], "url": "https://pitcorner.com/", "inLanguage": "en", "publisher": { "@id": "https://pitcorner.com/#org" } },
+      { "@type": "Organization", "@id": "https://pitcorner.com/#org", "name": "PitCorner", "url": "https://pitcorner.com/", "logo": "https://pitcorner.com/icon-512.png" }
+    ]
+  }
+  </script>
 
   <!-- Preload fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -64,17 +79,17 @@
   <!-- ── Navigation ── -->
   <nav class="nav" id="main-nav">
     <div class="nav-inner">
-      <a href="#" class="nav-logo">
+      <a href="./" class="nav-logo">
         <div class="nav-logo-icon">PIT</div>
         <div class="nav-logo-text">Pit<span>Corner</span></div>
       </a>
 
       <ul class="nav-links">
-        <li><a href="#dashboard"><i class="ic ic-home" aria-hidden="true"></i><span>Home</span></a></li>
-        <li><a href="#standings"><i class="ic ic-podium" aria-hidden="true"></i><span>Standings</span></a></li>
-        <li><a href="#calendar"><i class="ic ic-flag" aria-hidden="true"></i><span>Races</span></a></li>
-        <li><a href="#h2h"><i class="ic ic-compare" aria-hidden="true"></i><span>Compare</span></a></li>
-        <li><a href="#althistory"><i class="ic ic-whatif" aria-hidden="true"></i><span>What if</span></a></li>
+        <li><a href="./"><i class="ic ic-home" aria-hidden="true"></i><span>Home</span></a></li>
+        <li><a href="standings"><i class="ic ic-podium" aria-hidden="true"></i><span>Standings</span></a></li>
+        <li><a href="races"><i class="ic ic-flag" aria-hidden="true"></i><span>Races</span></a></li>
+        <li><a href="compare"><i class="ic ic-compare" aria-hidden="true"></i><span>Compare</span></a></li>
+        <li><a href="what-if"><i class="ic ic-whatif" aria-hidden="true"></i><span>What if</span></a></li>
       </ul>
 
       <div class="nav-right">
@@ -103,8 +118,8 @@
 
   <!-- Mobile Menu -->
   <div class="mobile-menu" id="mobile-menu">
-    <a href="#daily"><i class="ic ic-helmet" aria-hidden="true"></i><span>Games</span></a>
-    <a href="#podium"><i class="ic ic-podium" aria-hidden="true"></i><span>Predict the podium</span></a>
+    <a href="guess-the-driver"><i class="ic ic-helmet" aria-hidden="true"></i><span>Games</span></a>
+    <a href="predict-the-podium"><i class="ic ic-podium" aria-hidden="true"></i><span>Predict the podium</span></a>
     <button type="button" data-opens="footer-changelog-btn"><i class="ic ic-history" aria-hidden="true"></i><span>Changelog</span></button>
     <button type="button" data-opens="footer-roadmap-btn"><i class="ic ic-map" aria-hidden="true"></i><span>Roadmap</span></button>
     <button type="button" data-opens="footer-feedback-btn"><i class="ic ic-chat" aria-hidden="true"></i><span>Send feedback</span></button>
@@ -115,11 +130,11 @@
   <div class="app-container">
 
     <!-- ══ SECTION 1: Season Command Center ══ -->
-    <section class="section hero cmd-section" id="dashboard">
+    <section class="section hero cmd-section active-tab" id="dashboard">
       <div class="hero-content cmd-shell">
 
         <header class="home-head">
-          <h1 class="home-title" id="hero-badge-text">2026 season</h1>
+          <h1 class="home-title" id="hero-badge-text">F1 2026 season</h1>
           <div class="season-ticks">
             <div class="season-ticks-bar" id="season-ticks-bar"><div class="progress-fill" id="progress-fill" style="width:0%"></div></div>
             <span id="progress-completed">Loading</span>
@@ -150,7 +165,7 @@
           <section class="race-now" id="cmd-race-center" aria-label="Latest and next race">
             <div id="latest-race-info" class="cmd-race-body"></div>
             <!-- Filled by js/podium.js, also on Races -->
-            <a class="pp-entry" href="#podium" data-podium-entry></a>
+            <a class="pp-entry" href="predict-the-podium" data-podium-entry></a>
             <dl class="season-facts" id="hero-stats">
               <div hidden><dt>Races run</dt><dd id="stat-races">–</dd></div>
               <div><dt><i class="ic ic-sprint" aria-hidden="true"></i>Sprints run</dt><dd id="stat-sprints">–</dd></div>
@@ -172,7 +187,7 @@
 
     <!-- ══ SECTION 2: Championship Standings ══ -->
     <section class="section reveal" id="standings">
-      <h2 class="section-title">Standings</h2>
+      <h1 class="section-title">F1 standings</h1>
 
       <div class="standings-toolbar">
         <div class="standings-toolbar-left">
@@ -249,7 +264,7 @@
     <section class="section reveal" id="calendar">
       <div class="calendar-header-bar">
         <div>
-          <h2 class="section-title">Races</h2>
+          <h1 class="section-title">F1 races</h1>
           <p class="section-subtitle" style="margin-bottom:0;">Open a finished race for results and analysis, or an upcoming one for session times.</p>
         </div>
         <div class="calendar-actions-wrap">
@@ -287,7 +302,7 @@
         </div>
       </div>
 
-      <a class="pp-entry" href="#podium" data-podium-entry></a>
+      <a class="pp-entry" href="predict-the-podium" data-podium-entry></a>
 
       <div class="calendar-scroll" id="calendar-scroll">
         <div class="skeleton skeleton-card" style="flex:0 0 240px;height:260px;"></div>
@@ -343,7 +358,7 @@
 
     <!-- ══ SECTION 5: Head-to-Head ══ -->
     <section class="section reveal" id="h2h">
-      <h2 class="section-title">Compare drivers</h2>
+      <h1 class="section-title">Compare F1 drivers and teams</h1>
 
       <div id="h2h-mode"></div>
       <div id="h2h-alltime" hidden></div>
@@ -357,7 +372,7 @@
 
     <!-- ══ The games, filled by js/games.js ══ -->
     <section class="section reveal" id="daily">
-      <h2 class="section-title" id="game-title">Guess the driver</h2>
+      <h1 class="section-title" id="game-title">Guess the driver</h1>
       <nav class="tk-switch gm-tabs" id="game-tabs" aria-label="Games"></nav>
       <div id="daily-game"><div class="skeleton skeleton-row"></div><div class="skeleton skeleton-row"></div></div>
       <p id="daily-said" class="sr-only" role="status"></p>
@@ -365,7 +380,7 @@
 
     <!-- ══ SECTION 6: Alternate History Sandbox ══ -->
     <section class="section reveal" id="althistory">
-      <h2 class="section-title">What if?</h2>
+      <h1 class="section-title">What if?</h1>
       <p class="section-subtitle">Change results, line-ups or rules and see who would have won. Everything is saved as you go.</p>
 
       <!-- Filled by js/alt-history.js -->
@@ -405,6 +420,17 @@
       Data powered by <a href="https://openf1.org" target="_blank" rel="noopener">OpenF1</a> &amp; <a href="https://api.jolpi.ca/ergast/" target="_blank" rel="noopener">Ergast F1</a> APIs<br>
       <small>Not affiliated with Formula 1, FIA, or any F1 teams. F1 and related marks are trademarks of Formula One Licensing B.V.</small>
     </p>
+    <nav class="footer-pages" aria-label="All pages">
+      <a href="standings">Standings</a>
+      <a href="races">Races</a>
+      <a href="compare">Compare drivers and teams</a>
+      <a href="what-if">What if</a>
+      <a href="guess-the-driver">Guess the driver</a>
+      <a href="f1-grid">F1 grid</a>
+      <a href="guess-the-track">Guess the track</a>
+      <a href="driver-link">Driver link</a>
+      <a href="predict-the-podium">Predict the podium</a>
+    </nav>
     <div style="margin-top:16px; display:flex; gap:12px; justify-content:center; flex-wrap:wrap;">
       <button id="footer-changelog-btn" class="footer-action-btn"><i class="ic ic-history" aria-hidden="true"></i> Changelog</button>
       <button id="footer-roadmap-btn" class="footer-action-btn"><i class="ic ic-map" aria-hidden="true"></i> Roadmap</button>
@@ -420,11 +446,11 @@
 
   <!-- Mobile Bottom Quick-Access Dock (< 900px) -->
   <nav class="mobile-bottom-nav" id="mobile-bottom-nav" aria-label="Mobile Quick Navigation">
-    <a href="#dashboard" class="active"><i class="ic ic-home" aria-hidden="true"></i><span>Home</span></a>
-    <a href="#standings"><i class="ic ic-podium" aria-hidden="true"></i><span>Standings</span></a>
-    <a href="#calendar"><i class="ic ic-flag" aria-hidden="true"></i><span>Races</span></a>
-    <a href="#h2h"><i class="ic ic-compare" aria-hidden="true"></i><span>Compare</span></a>
-    <a href="#althistory"><i class="ic ic-whatif" aria-hidden="true"></i><span>What if</span></a>
+    <a href="./" class="active"><i class="ic ic-home" aria-hidden="true"></i><span>Home</span></a>
+    <a href="standings"><i class="ic ic-podium" aria-hidden="true"></i><span>Standings</span></a>
+    <a href="races"><i class="ic ic-flag" aria-hidden="true"></i><span>Races</span></a>
+    <a href="compare"><i class="ic ic-compare" aria-hidden="true"></i><span>Compare</span></a>
+    <a href="what-if"><i class="ic ic-whatif" aria-hidden="true"></i><span>What if</span></a>
   </nav>
 
   <!-- Floating Back to Top Button -->

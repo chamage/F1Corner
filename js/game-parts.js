@@ -5,8 +5,9 @@
 import { FIRST_DAY, untilTomorrow } from './daily-engine.js';
 import { drawCard, showCard } from './share-card.js';
 import { $ } from './utils.js';
+import { hrefOf } from './router.js';
 
-const SITE = 'https://pitcorner.com/#';
+const SITE = 'https://pitcorner.com/';
 const files = {};
 let redrawAll = () => {};
 
@@ -61,11 +62,11 @@ export function countsHtml(title, list, on) {
     `<li class="${i === on ? 'is-on' : ''}"><span>${label}</span><i style="width:${(n / most) * 100}%"></i><b>${n}</b></li>`).join('')}</ol></div>`;
 }
 
-/** Makes the picture and opens the window to pass it on. hash: the game's own address */
-export async function shareCard(button, name, hash, card) {
+/** Makes the picture and opens the window to pass it on. page: the game's id, for its address */
+export async function shareCard(button, name, page, card) {
   button.disabled = true;
   try {
-    showCard(await drawCard(card), { name: `pitcorner-${name}`, text: SITE + hash });
+    showCard(await drawCard(card), { name: `pitcorner-${name}`, text: SITE + hrefOf(page) });
   } catch (err) {
     console.error('[Games] The picture could not be made:', err);
     button.querySelector('span').textContent = 'The picture could not be made';

@@ -1536,3 +1536,8 @@ button.ro-duel:hover { background: var(--raised); }
 .race-now .is-list { grid-template-columns: minmax(0, 1fr); gap: 4px; }
 @media (max-width: 700px) { .pp-entry .is-list { grid-template-columns: minmax(0, 1fr); gap: 4px; } }
 @media (min-width: 900px) { #calendar > .pp-entry .pp-entry-picks { flex: 0 1 480px; order: 1; } #calendar > .pp-entry > em { order: 2; } }
+
+/* ── Links to every page, in the footer ── */
+.footer-pages { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 20px; max-width: 860px; margin: 20px auto 0; font-size: 0.86rem; }
+.footer-pages a { padding: 8px 0; color: var(--text-secondary); text-decoration: none; }
+.footer-pages a:hover { color: var(--text-primary); text-decoration: underline; text-underline-offset: 4px; }

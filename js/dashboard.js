@@ -16,6 +16,7 @@ import { selectCalendarMeeting } from './calendar.js';
 import { showButton } from './spoiler-switch.js';
 import { isHidden, isUnseen } from './spoilers.js';
 import { getFavorites, isFavoriteDriver, isFavoriteTeam, openFavoritesModal } from './favorites.js';
+import { goTo } from './router.js';
 
 let dashboardCountdownInterval = null;
 let quickLinksWired = false;
@@ -200,12 +201,12 @@ function wireCommandQuickLinks() {
 
   gotoDrivers?.addEventListener('click', () => {
     setStandingsView('drivers');
-    window.location.hash = '#standings';
+    goTo('standings');
   });
 
   gotoConstructors?.addEventListener('click', () => {
     setStandingsView('constructors');
-    window.location.hash = '#standings';
+    goTo('standings');
   });
 }
 
@@ -606,7 +607,7 @@ export async function initDashboard(year) {
     dashboardCountdownInterval = null;
   }
 
-  heroBadge.textContent = `${year} season`;
+  heroBadge.textContent = `F1 ${year} season`;
 
   // Reset stats while loading
   if (!isRefresh) {

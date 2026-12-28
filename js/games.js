@@ -11,13 +11,14 @@ import { linkGame } from './link.js';
 import { drawEntries, findNextRace, podiumGame } from './podium.js';
 import { trackGame } from './track-game.js';
 import { $ } from './utils.js';
+import { currentPage, hrefOf } from './router.js';
 
 const GAMES = [driverGame, gridGame, trackGame, linkGame]; // a new puzzle every day
 const PAGES = [...GAMES, podiumGame]; // Predict the podium goes with the races, but is built the same way
 /** Addresses that open the page of the games */
 export const GAME_TABS = PAGES.map(g => g.id);
 
-const opened = () => PAGES.find(g => `#${g.id}` === window.location.hash);
+const opened = () => PAGES.find(g => g.id === currentPage());
 let ready = null; // the game whose data is there
 let shownDay = null;
 
@@ -26,7 +27,7 @@ function drawHome() {
   const el = $('#home-games'), day = dayNumber();
   el.innerHTML = GAMES.map(g => {
     const { text, done, streak } = g.home(day);
-    return `<a href="#${g.id}" class="${done ? 'is-done' : ''}">
+    return `<a href="${hrefOf(g.id)}" class="${done ? 'is-done' : ''}">
       <i class="ic ic-${g.icon}" aria-hidden="true"></i>
       <span><b>${g.title}</b><small>${text}</small></span>
       ${streak ? `<em title="${streak} day${streak === 1 ? '' : 's'} in a row">${streak}<span class="sr-only"> day${streak === 1 ? '' : 's'} in a row</span></em>` : ''}</a>`;
@@ -45,7 +46,7 @@ async function open() {
   if (!game) return;
   $('#game-title').textContent = game.title;
   $('#game-tabs').hidden = !GAMES.includes(game);
-  $('#game-tabs').innerHTML = GAMES.map(g => `<a href="#${g.id}"${g === game ? ' aria-current="page"' : ''}><i class="ic ic-${g.icon}" aria-hidden="true"></i>${g.tab}</a>`).join('');
+  $('#game-tabs').innerHTML = GAMES.map(g => `<a href="${hrefOf(g.id)}"${g === game ? ' aria-current="page"' : ''}><i class="ic ic-${g.icon}" aria-hidden="true"></i>${g.tab}</a>`).join('');
   $('#daily-said').textContent = '';
   if (ready !== game) box.innerHTML = '<div class="skeleton skeleton-row"></div>'.repeat(3);
   ready = null;
@@ -70,7 +71,7 @@ export function initGames() {
     const b = e.target.closest('[data-do]');
     if (b && ready) ready.act[b.dataset.do]?.(shownDay, b);
   });
-  window.addEventListener('hashchange', () => { if (opened()) open(); else drawHome(); });
+  window.addEventListener('pitcorner:page', () => { if (opened()) open(); else drawHome(); });
   // Clues and points follow what the visitor wants to see
   window.addEventListener('pitcorner:hiding-changed', () => { if (opened()) open(); else drawHome(); });
   // Played in another tab

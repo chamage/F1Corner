@@ -18,6 +18,8 @@ import { openSeasonPickerModal } from './season-picker.js';
 import { initSpoilerSwitch } from './spoiler-switch.js';
 import { initAltHistory } from './alt-history.js';
 import { updateNavFavoritesBadge, openFavoritesModal } from './favorites.js';
+import { seasonNow } from './pages.js';
+import { currentPage, goTo, hrefOf, initRouter } from './router.js';
 
 // Available years (1950-2022 Jolpi Ergast mirror, 2023+ OpenF1)
 const MAX_SEASON_YEAR = Math.max(2026, new Date().getFullYear());
@@ -32,7 +34,7 @@ let currentYear = MAX_SEASON_YEAR;
  * the last completed one is far more useful than an empty page.
  */
 function getDefaultYear(now = new Date()) {
-  const year = now.getMonth() < 2 ? now.getFullYear() - 1 : now.getFullYear();
+  const year = seasonNow(now);
   return AVAILABLE_YEARS.includes(year) ? year : MAX_SEASON_YEAR;
 }
 
@@ -185,7 +187,7 @@ async function init() {
     currentYear = year;
     if (currentYearDisplay) currentYearDisplay.textContent = year;
     openWhenLoaded(meetingKey);
-    window.location.hash = '#calendar';
+    goTo('calendar');
     loadAll(year);
   });
   window.addEventListener('pitcorner:hiding-changed', async () => {
@@ -408,34 +410,15 @@ function setupNav() {
     });
   }
 
-  // Hash-based SPA Router
-  window.addEventListener('hashchange', () => {
-    const tabId = window.location.hash.slice(1);
-    if (!tabId) {
-      window.location.hash = '#dashboard';
-    } else {
-      switchTab(tabId);
-    }
-  });
-
-  // Initial routing check
-  const initialTab = window.location.hash.slice(1);
-  if (!initialTab) {
-    window.location.hash = '#dashboard';
-  } else {
-    switchTab(initialTab);
-  }
+  initRouter();
+  window.addEventListener('pitcorner:page', () => switchTab(currentPage()));
+  switchTab(currentPage());
 }
 
 function switchTab(tabId) {
-  const validTabs = ['dashboard', 'standings', 'calendar', 'h2h', 'althistory', 'daily'];
   // The games share a page. Predicting a podium belongs to the races.
-  const places = tabId === 'podium' ? ['#podium', '#calendar'] : [GAME_TABS.includes(tabId) ? '#daily' : `#${tabId}`];
+  const places = (tabId === 'podium' ? ['podium', 'calendar'] : [GAME_TABS.includes(tabId) ? 'daily' : tabId]).map(hrefOf);
   if (GAME_TABS.includes(tabId)) tabId = 'daily';
-  if (!validTabs.includes(tabId)) {
-    tabId = 'dashboard';
-    places[0] = '#dashboard';
-  }
 
   // Update sections active status
   document.querySelectorAll('.section').forEach(sec => {

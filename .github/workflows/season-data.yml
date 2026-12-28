@@ -53,10 +53,12 @@ jobs:
         run: node scripts/build-on-this-day.mjs
       - name: Choose the next puzzles for the daily games
         run: node scripts/build-daily.mjs
+      - name: Refresh the pages and the sitemap for search engines
+        run: node scripts/build-pages.mjs
       - name: Save them to the repository
         if: always()
         run: |
-          git add data
+          git add data ./*.html sitemap.xml
           if git diff --cached --quiet; then
             echo "No new results"
             exit 0
