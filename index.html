@@ -123,6 +123,7 @@
             <div class="season-ticks-bar" id="season-ticks-bar"><div class="progress-fill" id="progress-fill" style="width:0%"></div></div>
             <span id="progress-completed">Loading</span>
           </div>
+          <button type="button" class="hide-switch" data-hide-switch></button>
         </header>
 
         <!-- Filled by js/games.js -->
@@ -157,6 +158,9 @@
         </div>
 
         <div id="cmd-favorites-strip" class="cmd-favorites-strip" style="display:none;"></div>
+
+        <!-- Filled by js/on-this-day.js -->
+        <section class="this-day" id="on-this-day" aria-labelledby="on-this-day-title" hidden></section>
 
         <!-- Points race by race, filled by points-race.js -->
         <div class="glass-card reveal points-tracker-card" id="points-race"></div>
@@ -254,6 +258,8 @@
             <button type="button" class="cal-filter-btn" data-filter="sprint"><i class="ic ic-sprint" aria-hidden="true"></i> Sprint</button>
           </div>
 
+          <button type="button" class="hide-switch" data-hide-switch></button>
+
           <!-- View Mode Toggle: Carousel vs Grid -->
           <div class="calendar-view-toggle">
             <button type="button" id="cal-view-carousel" class="active" title="Horizontal Carousel View" aria-label="Carousel view">
@@ -304,6 +310,8 @@
           </details>
         </div>
       </div>
+
+      <div id="race-hidden"></div>
 
       <div class="race-detail-tabs" id="race-detail-tabs">
         <button class="active" data-tab="results">Results</button>

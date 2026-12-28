@@ -31,7 +31,18 @@ const percent = v => `${v >= 10 ? Math.round(v) : Number(v.toFixed(1))}%`;
 /** Opens the page's all-time half. @param name puts this driver on the first side */
 export async function showAllTime(box, name = null) {
   try {
-    if (!careers) [careers] = await Promise.all([loadCareers(), loadPhotos()]);
+    const [latest] = await Promise.all([loadCareers(), loadPhotos()]);
+    // Hiding or showing new results changes the careers
+    if (careers !== latest) {
+      careers = latest;
+      sides = sides?.map(s => {
+        const driver = careers.find(s.driver.full_name);
+        if (!driver) return null;
+        const whole = s.from === s.driver.years[0] && s.to === s.driver.years.at(-1), last = driver.years.at(-1);
+        return whole ? { driver, from: driver.years[0], to: last } : { driver, from: Math.min(s.from, last), to: Math.min(s.to, last) };
+      });
+      if (sides?.includes(null)) sides = null;
+    }
   } catch (err) {
     console.error('[All time] Loading failed:', err);
     box.innerHTML = '<div class="no-data"><div class="no-data-text">The careers could not be loaded. Check your connection.</div><button type="button" class="text-btn">Try again</button></div>';

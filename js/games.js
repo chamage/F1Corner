@@ -67,6 +67,8 @@ export function initGames() {
     if (b && ready) ready.act[b.dataset.do]?.(shownDay, b);
   });
   window.addEventListener('hashchange', () => { if (opened()) open(); else drawHome(); });
+  // Clues and points follow what the visitor wants to see
+  window.addEventListener('pitcorner:hiding-changed', () => { if (opened()) open(); else drawHome(); });
   // Played in another tab
   window.addEventListener('storage', e => { if (GAMES.some(g => g.store === e.key)) { draw(); drawHome(); } });
   let homeDay = dayNumber();

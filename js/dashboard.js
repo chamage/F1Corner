@@ -13,6 +13,8 @@ import { showDriverProfile } from './driver-profile.js';
 import { showTeamProfile } from './team-profile.js';
 import { setStandingsView } from './standings.js';
 import { selectCalendarMeeting } from './calendar.js';
+import { showButton } from './spoiler-switch.js';
+import { isHidden, isUnseen } from './spoilers.js';
 import { getFavorites, isFavoriteDriver, isFavoriteTeam, openFavoritesModal } from './favorites.js';
 
 let dashboardCountdownInterval = null;
@@ -348,9 +350,30 @@ function renderRaceCenter({
 
   let html = '';
 
+  // The first result the visitor chose not to see yet
+  const unseen = [...fullRaces, ...sprintRaces].filter(s => isUnseen(s.date_end) && gps.some(m => m.meeting_key === s.meeting_key))
+    .sort((a, b) => new Date(a.date_end) - new Date(b.date_end));
+
   // Part A: Latest Completed GP + Podium
   let lastMeeting = null;
-  if (lastCompiledRace && lastCompiledRace.results && lastCompiledRace.results.length > 0) {
+  if (unseen.length) {
+    const meeting = gps.find(m => m.meeting_key === unseen[0].meeting_key), isSprint = unseen[0].session_name === 'Sprint', more = unseen.length - 1;
+    html += `
+      <div class="cmd-race-subcard latest">
+        <div class="cmd-subcard-top">
+          <div class="cmd-subcard-meta">
+            <span class="cmd-status-tag completed">Round ${gps.indexOf(meeting) + 1} ${isSprint ? 'sprint ' : ''}result</span>
+            <div class="cmd-gp-title-row">
+              ${meeting.country_flag ? `<img class="cmd-gp-flag" src="${meeting.country_flag}" alt="">` : ''}
+              <span class="cmd-gp-name">${meeting.meeting_name.replace(' Grand Prix', ' GP')}</span>
+            </div>
+          </div>
+          ${showButton(unseen[0], 'Show result', 'cmd-inline-cta primary')}
+        </div>
+        <p class="hidden-note"><i class="ic ic-eyeoff" aria-hidden="true"></i><span>Hidden until you want to see it.${more ? ` ${more} later result${more === 1 ? ' stays' : 's stay'} hidden.` : ''} The standings stop just before it.</span></p>
+      </div>
+    `;
+  } else if (lastCompiledRace && lastCompiledRace.results && lastCompiledRace.results.length > 0) {
     lastMeeting = gps.find(m => m.meeting_key === lastCompiledRace.meeting_key) || null;
     const roundNum = lastMeeting ? gps.indexOf(lastMeeting) + 1 : (standings.totalRounds || 1);
     const raceTitle = (lastMeeting?.meeting_name || lastCompiledRace.circuit_short_name || 'Grand Prix').replace(' Grand Prix', ' GP');
@@ -454,6 +477,8 @@ function renderRaceCenter({
         </div>
       </div>
     `;
+  } else if (unseen.length) {
+    // The champions are part of what is hidden
   } else if (standings.isPreliminary) {
     // Every race is over but results are still downloading: naming a champion now would be wrong
     const pct = standings.syncTotal > 0 ? Math.round((standings.syncDone / standings.syncTotal) * 100) : 0;
@@ -602,9 +627,9 @@ export async function initDashboard(year) {
 
     const allRaceSessions = seasonData.totalRaceSessions || [];
     const fullRaces = allRaceSessions.filter(s => s.session_name === 'Race');
-    const completedRaces = fullRaces.filter(s => isPast(s.date_end));
+    const completedRaces = fullRaces.filter(s => isPast(s.date_end) && !isHidden(s.date_end));
     const sprintRaces = allRaceSessions.filter(s => s.session_name === 'Sprint');
-    const completedSprints = sprintRaces.filter(s => isPast(s.date_end));
+    const completedSprints = sprintRaces.filter(s => isPast(s.date_end) && !isHidden(s.date_end));
 
     // Season progress
     const totalRaces = gps.length;

@@ -49,6 +49,8 @@ jobs:
         run: node scripts/build-drivers.mjs
       - name: Work out every driver's career for the all-time comparison
         run: node scripts/build-careers.mjs
+      - name: Work out what happened on each day of the year
+        run: node scripts/build-on-this-day.mjs
       - name: Choose the next puzzles for the daily games
         run: node scripts/build-daily.mjs
       - name: Save them to the repository

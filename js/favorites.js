@@ -4,6 +4,7 @@
 // =============================================
 
 import { getSeasonData, computeStandingsFromSeason } from './season-data.js';
+import { currentTeamName } from './old-seasons.js';
 import { getTeamColor, getDriverFlagImg } from './utils.js';
 import { logoOf, photoAt } from './driver-photos.js';
 
@@ -56,7 +57,7 @@ export function isFavoriteDriver(acronym) {
 
 export function isFavoriteTeam(teamName) {
   if (!teamName || !favState.team) return false;
-  return favState.team.toLowerCase() === String(teamName).trim().toLowerCase();
+  return currentTeamName(favState.team).toLowerCase() === currentTeamName(String(teamName).trim()).toLowerCase();
 }
 
 export function setFavoriteDriver(acronym) {
@@ -178,7 +179,7 @@ function renderFavoritesModalBody() {
     ? drivers.find(d => d.name_acronym?.toUpperCase() === favState.driver.toUpperCase())
     : null;
   const pinnedTeamObj = favState.team
-    ? constructors.find(t => t.team_name?.toLowerCase() === favState.team.toLowerCase())
+    ? constructors.find(t => isFavoriteTeam(t.team_name))
     : null;
 
   const driverChipHtml = favState.driver

@@ -8,6 +8,7 @@ import { esc, surname } from './profile-modal.js';
 import { getMeetings } from './api.js';
 import { getSeasonData } from './season-data.js';
 import { isPast, isThisWeek, formatDateRange, getTeamColor, textOn, $ } from './utils.js';
+import { isUnseen } from './spoilers.js';
 import { showWeekendTimes } from './weekend-times.js';
 
 let onRaceSelect = null;
@@ -68,6 +69,11 @@ export function selectCalendarMeeting(meetingKey, sessionKey, meetingInfo) {
       onRaceSelect(sessionKey, meetingInfo);
     }
   }
+}
+
+/** Opens this race once the calendar of its season is there. Call it before that season loads. */
+export function openWhenLoaded(meetingKey) {
+  pendingMeetingSelection = { meetingKey, open: true };
 }
 
 let autoSelecting = false; // true while the page (not the user) opens the latest race
@@ -250,9 +256,11 @@ export async function initCalendar(year) {
         : '';
 
       // The bar at the bottom: who won, or what a click opens
-      const mark = winner ? 'trophy' : completed || hasStarted ? 'analysis' : 'clock';
+      const unseen = completed && isUnseen((raceSession || gp).date_end);
+      const mark = winner ? 'trophy' : unseen ? 'eyeoff' : completed || hasStarted ? 'analysis' : 'clock';
       const [title, note] = winner ? [winner.name, winner.team]
         : current && !completed ? ['This weekend', hasStarted ? 'Results so far' : 'Session times']
+        : unseen ? ['Result hidden', 'Open to show it']
         : completed ? ['Results', 'Winner not known yet'] : ['Upcoming', 'Session times'];
 
       card.innerHTML = `
@@ -298,7 +306,7 @@ export async function initCalendar(year) {
 
     // Honor pending Dashboard jump if requested while loading
     if (pendingMeetingSelection) {
-      const pendingCard = container.querySelector(`.race-card[data-meeting-key="${pendingMeetingSelection.meetingKey}"]`);
+      const pendingCard = container.querySelector(`.race-card[data-meeting-key="${pendingMeetingSelection.meetingKey}"]`), { open } = pendingMeetingSelection;
       pendingMeetingSelection = null;
       if (pendingCard) {
         container.querySelectorAll('.race-card').forEach(c => c.classList.remove('active'));
@@ -308,6 +316,7 @@ export async function initCalendar(year) {
           const scrollOffset = pendingCard.offsetLeft - container.offsetWidth / 2 + pendingCard.offsetWidth / 2;
           container.scrollLeft = scrollOffset;
         }, 100);
+        if (open) pendingCard.click();
         return;
       }
     }

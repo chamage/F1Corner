@@ -2,20 +2,20 @@
 // Worked out from data/old/ and data/season-*.json, so it needs no network. Runs after the scripts that make those.
 //   data/careers.json, see js/alltime.js for how it is read:
 //   { through: [year, race], missing: [years without a file], live: year still running or null,
-//     races: { year: [names] }, teams: [[name, colour]],
-//     drivers: [{ n: [first, last], c: code, f: flag, s: { year: { t: [teams], p: championship place, pts, r: [race, place, qualifying, ...], poles: [races], rt: [team per race, only when there were several] } } }] }
+//     latest: { year, ends: [when each race ended] }, races: { year: [names] }, teams: [[name, colour]],
+//     drivers: [{ n: [first, last], c: code, f: flag, s: { year: { t: [teams], p: championship place, pts, r: [race, place, qualifying, ...], poles: [races], rt: [team per race, only when there were several,
+//       sum: [points after each race, only for the latest year] } } }] }
 //   A place of 0 means not classified. Qualifying is the place on the grid where no qualifying result is known, 0 if neither is.
 //
 //   node scripts/build-careers.mjs
 import { readFile, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
-import { FIRST_OLD_SEASON, LAST_OLD_SEASON } from '../js/old-seasons.js';
+import { currentTeamName, FIRST_OLD_SEASON, LAST_OLD_SEASON } from '../js/old-seasons.js';
 import { photoKey } from '../js/driver-photos.js';
 
 const DATA = process.env.OUT_DIR || 'data';
 const readJson = async file => { try { return JSON.parse(await readFile(`${DATA}/${file}`, 'utf8')); } catch { return null; } };
 const round2 = v => Math.round(v * 100) / 100;
-const SAME_TEAM = { 'Red Bull': 'Red Bull Racing', 'Alpine F1 Team': 'Alpine' };
 const NOT_STARTED = /did not start|withdrew|excluded|did not qualify|did not prequalify/i;
 const NOT_ABLE = /injur|illness|unwell|safety concerns/i;
 
@@ -28,10 +28,10 @@ export async function buildCareers() {
   const { getConstructorColor, translateNationalityToCountry } = await import('../js/api.js');
   const drivers = new Map(), teams = new Map(), races = {}, missing = [];
   const nationalities = await readJson('nationalities.json') || {};
-  let through = null, live = null;
+  let through = null, live = null, latest = null;
 
   const teamId = (name, colour) => {
-    const own = SAME_TEAM[name] || name;
+    const own = currentTeamName(name);
     if (!teams.has(own)) teams.set(own, { id: teams.size });
     teams.get(own).colour = colour;
     return teams.get(own).id;
@@ -128,6 +128,14 @@ export async function buildCareers() {
     });
     table.sort((a, b) => b.s.pts - a.s.pts || b.counts.reduce((d, n, i) => d || n - a.counts[i], 0));
     table.forEach(({ s }, i) => { s.p = i + 1; });
+    // How the championship stood after each race, for visitors who hide the newest results
+    latest = { year, ends: mains.map(r => r.date_end) };
+    for (const d of drivers.values()) {
+      if (!d.s[year]) continue;
+      d.s[year].sum = latest.ends.map(end => round2(season.races.filter(r => new Date(r.date_end) <= new Date(end)).flatMap(r =>
+        (r.results || []).filter(x => { const i = r.drivers.find(y => y.driver_number === x.driver_number); return i && personKey(`${i.first_name} ${i.last_name}`) === personKey(d.n.join(' ')); }))
+        .reduce((total, x) => total + (x.points || 0), 0)));
+    }
     if (!file.finished) live = year;
     through = [year, races[year].at(-1)];
   }
@@ -135,11 +143,11 @@ export async function buildCareers() {
   // Whoever only drove in sprints or never started has no career to compare
   const list = [...drivers.values()].map(d => ({
     ...d,
-    s: Object.fromEntries(Object.entries(d.s).filter(([, s]) => s.rows.size).map(([year, { rows, poles, ...s }]) =>
-      [year, { ...s, pts: round2(s.pts), r: [...rows].sort((a, b) => a[0] - b[0]).flatMap(([race, [place, start]]) => [race, place, start]), ...(poles.length && { poles }),
+    s: Object.fromEntries(Object.entries(d.s).filter(([, s]) => s.rows.size).map(([year, { rows, poles, sum, ...s }]) =>
+      [year, { ...s, pts: round2(s.pts), r: [...rows].sort((a, b) => a[0] - b[0]).flatMap(([race, [place, start]]) => [race, place, start]), ...(poles.length && { poles }), ...(sum && Number(year) === latest?.year && { sum }),
         ...(s.t.length > 1 && { rt: [...rows].sort((a, b) => a[0] - b[0]).map(([, row]) => row[2]) }) }]))
   })).filter(d => Object.keys(d.s).length);
-  return { source: 'Jolpica-F1 (CC BY-NC-SA 4.0) and OpenF1', through, missing, live, races, teams: [...teams].map(([name, t]) => [name, t.colour]), drivers: list };
+  return { source: 'Jolpica-F1 (CC BY-NC-SA 4.0) and OpenF1', through, missing, live, latest, races, teams: [...teams].map(([name, t]) => [name, t.colour]), drivers: list };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {

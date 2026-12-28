@@ -7,6 +7,7 @@
 
 import { ask } from './ask.js';
 import { dbGet, dbSet } from './db.js';
+import { isHidden } from './spoilers.js';
 import { getSeasonData, computeStandingsFromSeason } from './season-data.js';
 import { renderFinishingHeatmap } from './standings.js';
 import { drawLineChart, withTeammateDashes } from './charts.js';
@@ -701,7 +702,7 @@ async function loadExtraSessions(session) {
   const map = ui.extraSessions;
   map.set(session.meeting, []);
   const all = await getMeetingSessions(session.meeting).catch(() => []);
-  const list = all.filter(s => /practice|qualifying|shootout/i.test(s.session_name || '') && isPast(s.date_end) && !s.is_cancelled);
+  const list = all.filter(s => /practice|qualifying|shootout/i.test(s.session_name || '') && isPast(s.date_end) && !isHidden(s.date_end) && !s.is_cancelled);
   map.set(session.meeting, list);
   if (list.length && ui.extraSessions === map && ui.panel === 'race' && ui.session === session.key && !$('#wi-panel').contains(document.activeElement)) renderPanel();
 }

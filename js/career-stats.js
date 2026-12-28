@@ -4,6 +4,7 @@
 // =============================================
 
 import { photoKey } from './driver-photos.js';
+import { isHidden, seenUntil } from './spoilers.js';
 
 /** Today's points for a Grand Prix, used for every era so the numbers can be compared */
 const POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
@@ -11,13 +12,40 @@ const sum = list => list.reduce((a, b) => a + b, 0);
 export const personKey = name => photoKey(name).split(' ').sort().join(' ');
 
 let loading = null;
-/** The file, with the drivers ready to search and sorted by success. Asks again after a failure. */
-export function loadCareers() {
-  loading ||= fetch('./data/careers.json').then(r => (r.ok ? r.json() : Promise.reject(new Error(`careers.json: ${r.status}`)))).then(prepare).catch(err => {
+const ready = {};
+/**
+ * The file, with the drivers ready to search and sorted by success. Asks again after a failure.
+ * @param all also the races the visitor hides, for games whose answers were chosen with them
+ */
+export async function loadCareers({ all = false } = {}) {
+  loading ||= fetch('./data/careers.json').then(r => (r.ok ? r.json() : Promise.reject(new Error(`careers.json: ${r.status}`)))).catch(err => {
     loading = null;
     throw err;
   });
-  return loading;
+  const file = await loading, until = all ? null : seenUntil();
+  const kept = all ? 'all' : 'seen';
+  if (ready[kept]?.file !== file || ready[kept].until !== until) ready[kept] = { file, until, careers: prepare(all ? file : withoutHidden(file)) };
+  return ready[kept].careers;
+}
+
+/** The careers as they were before the races the visitor doesn't want to see yet */
+function withoutHidden(file) {
+  const { year, ends } = file.latest || {}, seen = ends?.filter(end => !isHidden(end)).length;
+  if (!ends || seen === ends.length) return file;
+  const before = r => r.filter((_, i) => r[i - (i % 3)] < seen);
+  const drivers = file.drivers.map(d => {
+    const { [year]: s, ...rest } = d.s;
+    if (!s) return d;
+    const r = before(s.r);
+    if (!r.length) return Object.keys(rest).length ? { ...d, s: rest } : null;
+    const rt = s.rt?.slice(0, r.length / 3), t = rt ? [...new Set(rt)] : s.t;
+    return { ...d, s: { ...rest, [year]: { ...s, r, t, rt: t.length > 1 ? rt : undefined, poles: s.poles?.filter(p => p < seen), pts: s.sum[seen - 1] } } };
+  }).filter(Boolean);
+  // The championship at that point: points, then the most wins, second places and so on
+  const table = drivers.filter(d => d.s[year]).map(d => ({ s: d.s[year], counts: Array.from({ length: 22 }, (_, i) => d.s[year].r.filter((v, j) => j % 3 === 1 && v === i + 1).length) }));
+  table.sort((a, b) => b.s.pts - a.s.pts || b.counts.reduce((d, n, i) => d || n - a.counts[i], 0));
+  table.forEach(({ s }, i) => { s.p = i + 1; });
+  return { ...file, drivers, live: seen ? year : null, through: seen ? [year, file.races[year][seen - 1]] : [year - 1, file.races[year - 1].at(-1)] };
 }
 
 export function prepare(file) {

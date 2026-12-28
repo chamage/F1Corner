@@ -4,8 +4,9 @@
 
 import { initDashboard } from './dashboard.js';
 import { initStandings, getStandingsData, drawStandingsSparklines } from './standings.js';
-import { initCalendar, setRaceSelectHandler, openLatestRaceIfNone } from './calendar.js';
-import { loadRaceDetail } from './race-detail.js';
+import { initOnThisDay } from './on-this-day.js';
+import { initCalendar, openWhenLoaded, setRaceSelectHandler, openLatestRaceIfNone } from './calendar.js';
+import { loadRaceDetail, reopenRaceDetail } from './race-detail.js';
 import { initH2H } from './h2h.js';
 import { redrawVisibleCharts } from './charts.js';
 import { getCacheStats, clearCache, clearSingleSeasonAPICache, isApiLocked, getApiLockoutState } from './api.js';
@@ -14,6 +15,7 @@ import { setupRevealAnimations, debounce, $ } from './utils.js';
 import { initFeedbackSupport, showClearCacheModal } from './feedback-support.js';
 import { initGames, GAME_TABS } from './games.js';
 import { openSeasonPickerModal } from './season-picker.js';
+import { initSpoilerSwitch } from './spoiler-switch.js';
 import { initAltHistory } from './alt-history.js';
 import { updateNavFavoritesBadge, openFavoritesModal } from './favorites.js';
 
@@ -177,6 +179,19 @@ async function init() {
   }
 
   initGames();
+  initSpoilerSwitch();
+  // The season isn't remembered: the next visit starts with the one chosen before
+  initOnThisDay((year, meetingKey) => {
+    currentYear = year;
+    if (currentYearDisplay) currentYearDisplay.textContent = year;
+    openWhenLoaded(meetingKey);
+    window.location.hash = '#calendar';
+    loadAll(year);
+  });
+  window.addEventListener('pitcorner:hiding-changed', async () => {
+    reopenRaceDetail();
+    await redrawSeason(currentYear);
+  });
 
   // Load everything
   loadAll(currentYear);
@@ -203,7 +218,8 @@ async function init() {
   });
 }
 
-async function applySeasonUpdate({ year, seasonData }) {
+/** Draws every tab again with the season that is already loaded */
+async function redrawSeason(year) {
   const isSuperseded = () => year !== currentYear;
   try {
     await initDashboard(year);
@@ -219,6 +235,10 @@ async function applySeasonUpdate({ year, seasonData }) {
   } catch (err) {
     console.warn('[App] Silent background refresh failed:', err);
   }
+}
+
+async function applySeasonUpdate({ year, seasonData }) {
+  await redrawSeason(year);
 
   const banner = $('#api-loading-banner');
   if (banner) {

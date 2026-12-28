@@ -8,6 +8,11 @@
 export const FIRST_OLD_SEASON = 1950;
 export const LAST_OLD_SEASON = 2022;
 
+// The same teams have other names in the source we use since 2023
+const NEW_NAMES = { 'Red Bull': 'Red Bull Racing', 'Alpine F1 Team': 'Alpine' };
+/** One name for a team in every season, to compare or group by. Pages show the name of that season. */
+export const currentTeamName = name => NEW_NAMES[name] || name;
+
 const RESULT_LISTS = { results: 'Results', qualifying: 'QualifyingResults', sprints: 'SprintResults' };
 const FIELDS = ['number', 'position', 'points', 'grid', 'laps', 'status', 'Q1', 'Q2', 'Q3'];
 

@@ -8,6 +8,7 @@
 import { getMeetings, getRaceSessions, getSessionDrivers, getFinishingOrder, getStints, getSessions, getLaps, safeEnrichDrivers, registerDriverNationalityFromRecord, isApiLocked, getOfficialStandings, getSnapshot, getNationalities, translateNationalityToCountry } from './api.js';
 import { isPast, getPointsForPosition, useSeasonNationalities } from './utils.js';
 import { loadPhotos, photoOf } from './driver-photos.js';
+import { isHidden, isHiding } from './spoilers.js';
 import { dbGet, dbSet, dbDelete, dbGetAllKeys, dbGetMultiple } from './db.js';
 
 const LS_RACE_PREFIX = 'f1c_compiled_race_';
@@ -162,7 +163,19 @@ export async function getSeasonData(year) {
   useSeasonNationalities([...nationalities, ...[...(seasonData.drivers?.values() || [])].map(d => [d.name_acronym, d.nationality])]
     .map(([acronym, nationality]) => [acronym, translateNationalityToCountry(nationality)])
     .filter(([, country]) => country));
-  return seasonData;
+  return withoutHidden(seasonData);
+}
+
+/** A copy without the results the visitor doesn't want to see yet. Those races look as if they are still to come. */
+function withoutHidden(season) {
+  if (!isHiding()) return season;
+  const shown = list => (list || []).filter(s => !isHidden(s.date_end));
+  const races = shown(season.races), qualifying = shown(season.qualifying);
+  if (races.length === (season.races || []).length && qualifying.length === (season.qualifying || []).length) return season;
+  // Also without drivers who only came in later
+  const drivers = new Map();
+  for (const session of [...qualifying, ...races]) for (const d of session.drivers || []) upsertSeasonDriver(drivers, d);
+  return { ...season, races, qualifying, drivers };
 }
 
 function loadSeasonData(year) {

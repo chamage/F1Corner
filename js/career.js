@@ -32,7 +32,12 @@ function stretches(years) {
 /** @param name shows this driver, otherwise the last one, the favorite or the most successful */
 export async function showCareer(box, name = null) {
   try {
-    if (!careers) [careers] = await Promise.all([loadCareers(), loadPhotos()]);
+    const [latest] = await Promise.all([loadCareers(), loadPhotos()]);
+    // Hiding or showing new results changes the careers
+    if (careers !== latest) {
+      careers = latest;
+      driver = driver && careers.find(driver.full_name);
+    }
   } catch (err) {
     console.error('[Career] Loading failed:', err);
     box.innerHTML = '<div class="no-data"><div class="no-data-text">The careers could not be loaded. Check your connection.</div><button type="button" class="text-btn">Try again</button></div>';

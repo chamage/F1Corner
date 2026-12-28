@@ -20,8 +20,11 @@ import { renderPitStops, renderStrategy } from './race-strategy.js';
 import { renderOvertakes } from './race-overtakes.js';
 import { renderIncidents } from './race-incidents.js';
 import { showWeekendTimes } from './weekend-times.js';
+import { showButton } from './spoiler-switch.js';
+import { isHidden, isHiding } from './spoilers.js';
 
 let currentTab = 'results';
+let opened = null; // [sessionKey, meetingInfo] on screen or loading
 let raceDataCache = null;
 let raceDetailLoadId = 0;
 let weatherLoadId = 0;
@@ -32,6 +35,11 @@ function snapshotView() {
 }
 function isStillOpen(seen) {
   return raceDataCache === seen.cache && raceDataCache?.sessionKey === seen.sessionKey && currentTab === seen.tab;
+}
+
+/** Opens the same race again after the visitor hid or showed results */
+export function reopenRaceDetail() {
+  if (opened && $('#race-detail').style.display !== 'none') return loadRaceDetail(...opened, { scroll: false });
 }
 
 window.addEventListener('pitcorner:favorites-changed', () => {
@@ -903,8 +911,19 @@ function updateTabVisibility(sessionName) {
   }
 }
 
+function hiddenHtml(hidden, all) {
+  const buttons = [...hidden].sort((a, b) => new Date(a.date_end) - new Date(b.date_end)).map(s => showButton(s, SESSION_LABELS[s.session_name] || s.session_name)).join('');
+  return `
+    <div class="rd-hidden">
+      <p><i class="ic ic-eyeoff" aria-hidden="true"></i><span><b>${hidden.length === 1 ? `The ${hidden[0].session_name.toLowerCase()} result is hidden` : all ? 'The results of this weekend are hidden' : 'Later results of this weekend are hidden'}</b>
+        ${hidden.length > 1 ? 'Choose how far you have watched. That session and the ones before it will be shown.' : 'Show it once you have watched it.'}</span></p>
+      <div>${buttons}</div>
+    </div>`;
+}
+
 export async function loadRaceDetail(sessionKey, meetingInfo, { scroll = true } = {}) {
   const loadId = ++raceDetailLoadId;
+  opened = [sessionKey, meetingInfo];
   const section = $('#race-detail');
   const header = $('#race-detail-header');
   const content = $('#race-detail-content');
@@ -927,14 +946,26 @@ export async function loadRaceDetail(sessionKey, meetingInfo, { scroll = true } 
     <p>${meetingInfo.circuit_short_name}, ${meetingInfo.country_name}</p>`;
   menu.hidden = true;
   pillsContainer.innerHTML = '';
+  $('#race-hidden').innerHTML = '';
+  section.classList.remove('is-hidden');
+  // Nothing of a race that is now hidden may come back
+  if (isHiding()) {
+    raceDataCache = null;
+    stopTelemetry();
+    stopTrack();
+  }
 
   content.innerHTML = Array(5).fill('<div class="skeleton skeleton-row"></div>').join('');
 
   try {
     const year = meetingInfo.year || new Date(meetingInfo.date_start).getFullYear();
 
-    // Trigger weather load instantly in background
-    loadAndRenderWeather(sessionKey, weatherBar);
+    // Trigger weather load instantly in background, unless this session may be hidden
+    if (!isHiding()) loadAndRenderWeather(sessionKey, weatherBar);
+    else {
+      weatherLoadId++;
+      weatherBar.innerHTML = '';
+    }
 
     // 1. Fetch season data, drivers list, and ALL meeting sessions in parallel
     let [seasonData, drivers, allMeetingSessions] = await Promise.all([
@@ -963,14 +994,20 @@ export async function loadRaceDetail(sessionKey, meetingInfo, { scroll = true } 
     if (loadId !== raceDetailLoadId) return; // another race was opened meanwhile
 
     // Filter to completed sessions and sort by weekend chronological order
-    const completedSessions = allMeetingSessions.filter(s => isPast(s.date_end) && !s.is_cancelled);
-    completedSessions.sort((a, b) => {
+    const overSessions = allMeetingSessions.filter(s => isPast(s.date_end) && !s.is_cancelled);
+    overSessions.sort((a, b) => {
       const orderA = SESSION_ORDER.indexOf(a.session_name);
       const orderB = SESSION_ORDER.indexOf(b.session_name);
       return (orderA === -1 ? 99 : orderA) - (orderB === -1 ? 99 : orderB);
     });
-
-
+    const completedSessions = overSessions.filter(s => !isHidden(s.date_end)), hidden = overSessions.filter(s => isHidden(s.date_end));
+    const nothingToShow = hidden.length > 0 && !completedSessions.length;
+    $('#race-hidden').innerHTML = hidden.length ? hiddenHtml(hidden, nothingToShow) : '';
+    section.classList.toggle('is-hidden', nothingToShow);
+    if (nothingToShow) {
+      content.innerHTML = '';
+      return;
+    }
 
     // Build sessions map for quick lookup
     const sessions = {};
@@ -1017,6 +1054,8 @@ export async function loadRaceDetail(sessionKey, meetingInfo, { scroll = true } 
       }
       if (loadId !== raceDetailLoadId) return;
     }
+
+    if (isHiding()) loadAndRenderWeather(defaultSession.session_key || sessionKey, weatherBar);
 
     // One session needs no buttons
     pillsContainer.innerHTML = completedSessions.length < 2 ? '' : completedSessions.map(s =>

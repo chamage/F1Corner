@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pitcorner-shell-v175'; // v175: space between driver and team in the podium picker
+const CACHE_NAME = 'pitcorner-shell-v176'; // v176: hide new results, On this day
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -46,6 +46,9 @@ const STATIC_ASSETS = [
   './js/track-game.js',
   './js/track-engine.js',
   './js/podium.js',
+  './js/spoilers.js',
+  './js/spoiler-switch.js',
+  './js/on-this-day.js',
   './js/share-card.js',
   './js/driver-finder.js',
   './js/driver-profile.js',

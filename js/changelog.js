@@ -5,6 +5,12 @@
 
 /** [version, date, lines] */
 export const CHANGELOG = [
+  ["v4.9.0", "December 28, 2026", [
+    "Hide new results: watching a race later? Press the button on Home or Races, and new results, standings and winners stay hidden on every page until you show them.",
+    "You can show a weekend one session at a time, so qualifying doesn't give the race away.",
+    "On this day: Home has a moment from F1 history for every day of the year, with a link to the race.",
+    "A favorite team now stays your favorite in every season. Red Bull and Alpine were lost before 2023, where our data has other names for them."
+  ]],
   ["v4.8.1", "December 27, 2026", [
     "F1 grid: every empty square now says how many drivers you can still name there.",
     "The picture of a Guess the track result has a proper checkered flag."

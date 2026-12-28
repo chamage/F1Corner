@@ -12,6 +12,7 @@ import { findDriver } from './driver-finder.js';
 import { announce, clockHtml, redraw, shareCard, shareHtml, statsHtml } from './game-parts.js';
 import { count, esc, surname } from './profile-modal.js';
 import { getSeasonData } from './season-data.js';
+import { isHidden } from './spoilers.js';
 import { podiumSteps } from './share-card.js';
 import { getTeamColor } from './utils.js';
 
@@ -47,6 +48,9 @@ async function checkTime() {
     return false;
   }
 }
+
+/** What is stored, without the results the visitor doesn't want to see yet */
+const seenResults = () => Object.fromEntries(Object.entries(loadResults(STORE)).map(([key, { res, ...r }]) => [key, isHidden(r.at) ? { ...r, hidden: true } : { ...r, ...(res && { res }) }]));
 
 /** 'early', 'open' or 'closed' */
 const phaseOf = race => (past(race.at) ? 'closed' : past(race.opens) ? 'open' : 'early');
@@ -114,6 +118,8 @@ async function loadDrivers(year, started) {
   const season = await getSeasonData(oldLineUp || year);
   const last = season.races.filter(r => r.session_name === 'Race' && r.drivers?.length).sort((a, b) => new Date(b.date_end) - new Date(a.date_end));
   drivers = unique(last.slice(0, oldLineUp ? 1 : 3).flatMap(r => r.drivers));
+  // Every race so far may be hidden
+  if (!drivers.length && !oldLineUp) return loadDrivers(year, false);
   if (!drivers.length) throw new Error('no drivers to choose from');
   sortDrivers();
 }
@@ -156,7 +162,7 @@ function currentOf(results) {
 }
 
 function draw(box) {
-  const results = loadResults(STORE), current = currentOf(results), picks = current?.[1].p || [null, null, null];
+  const results = seenResults(), current = currentOf(results), picks = current?.[1].p || [null, null, null];
   const old = Object.entries(results).filter(([key, r]) => key !== current?.[0] && !r.off && counts(r) && r.p.some(Boolean) && past(r.at)).sort((a, b) => new Date(b[1].at) - new Date(a[1].at));
   box.innerHTML = `
     ${next ? nextHtml(picks) : '<p class="tl-headline">We found no race to predict. The next calendar may not be out yet, or our data source is busy. Please try again later.</p>'}
@@ -206,7 +212,7 @@ function pastHtml(old) {
       ${season.length ? statsHtml([[total, `Points in ${year}`], [season.length, 'Races'], [Math.round((total / season.length) * 10) / 10, 'Points per race'], [exact, 'Right places']]) : ''}
       <table class="dg-board pp-board">
         <thead><tr><th scope="col">Race</th>${PLACE.map(p => `<th scope="col">${p}</th>`).join('')}<th scope="col">Points</th></tr></thead>
-        <tbody>${old.map(([, r]) => `<tr><th scope="row">${esc(short(r.n))}<small>${r.y}${r.res ? `. Result: ${r.res.map(d => esc(surname({ full_name: d.n }))).join(', ')}` : '. Waiting for the result'}</small></th>${[0, 1, 2].map(i => cell(r, i)).join('')}<td class="pp-points"><span><b>${r.res ? pointsOf(r) : '–'}</b></span></td></tr>`).join('')}</tbody>
+        <tbody>${old.map(([, r]) => `<tr><th scope="row">${esc(short(r.n))}<small>${r.y}${r.res ? `. Result: ${r.res.map(d => esc(surname({ full_name: d.n }))).join(', ')}` : r.hidden ? '. The result is hidden' : '. Waiting for the result'}</small></th>${[0, 1, 2].map(i => cell(r, i)).join('')}<td class="pp-points"><span><b>${r.res ? pointsOf(r) : '–'}</b></span></td></tr>`).join('')}</tbody>
       </table>
       ${old.find(([, r]) => r.res) ? `<div class="dg-actions">${shareHtml}<p>${esc(short(old.find(([, r]) => r.res)[1].n))}, ${count(pointsOf(old.find(([, r]) => r.res)[1]), 'point')}</p></div>` : ''}
     </section>`;
@@ -251,7 +257,7 @@ function sharePicks(day, button) {
 }
 
 function share(day, button) {
-  const r = Object.values(loadResults(STORE)).filter(x => x.res && !x.off && counts(x)).sort((a, b) => new Date(b.at) - new Date(a.at))[0], points = pointsOf(r);
+  const r = Object.values(seenResults()).filter(x => x.res && !x.off && counts(x)).sort((a, b) => new Date(b.at) - new Date(a.at))[0], points = pointsOf(r);
   return shareCard(button, `my-podium-${r.y}-${r.c}-result`.toLowerCase().replace(/[^a-z0-9]+/g, '-'), 'podium', {
     title: 'My podium', date: cardDate(r), color: points >= 9 ? 'yes' : points ? 'near' : 'red', big: points, small: `of ${MOST} points`, emblem: 'podium', lines: [short(r.n), 'My prediction'],
     body: podiumSteps(r.p.map((d, i) => ({ name: d?.n || 'Nobody', team: d?.t || '', color: getTeamColor(d?.c), points: pointsAt(d, i, r.res) })), r.res.map(d => surname({ full_name: d.n })))
@@ -262,11 +268,11 @@ export const podiumGame = {
   id: 'podium', tab: 'Podium', title: 'Predict the podium', icon: 'podium', store: STORE, daily: false, load, draw,
   home() {
     // Only what is on the device: Home shouldn't have to wait for next year's calendar
-    const all = Object.values(loadResults(STORE)).filter(r => !r.off && counts(r) && r.p.some(Boolean)).sort((a, b) => new Date(b.at) - new Date(a.at)), r = all[0];
+    const all = Object.values(seenResults()).filter(r => !r.off && counts(r) && r.p.some(Boolean)).sort((a, b) => new Date(b.at) - new Date(a.at)), r = all[0];
     if (!r) return { text: 'Before the next Grand Prix' };
     const picked = r.p.filter(Boolean).length;
     if (!past(r.at)) return { done: picked === 3, text: `${esc(short(r.n))}: ${picked === 3 ? 'picks are in' : `${picked} of 3 picked`}` };
-    return { text: r.res ? `${count(pointsOf(r), 'point')}, ${esc(short(r.n))}` : `${esc(short(r.n))}: see your points` };
+    return { text: r.res ? `${count(pointsOf(r), 'point')}, ${esc(short(r.n))}` : `${esc(short(r.n))}: ${r.hidden ? 'result hidden' : 'see your points'}` };
   },
   act: { pick, share, sharePicks }
 };

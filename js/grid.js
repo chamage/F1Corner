@@ -27,7 +27,7 @@ const leftOf = today => GRID_GUESSES - today.g.length;
 const run = (results, day) => summary(results, day, { total: GRID_GUESSES, keeps: () => true });
 
 async function load() {
-  [careers, schedule] = await Promise.all([loadCareers(), loadDays('grids')]);
+  [careers, schedule] = await Promise.all([loadCareers({ all: true }), loadDays('grids')]);
 }
 
 const edge = (condition, scope) => {
