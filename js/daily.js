@@ -12,6 +12,7 @@ import { announce, countsHtml, dateOf, loadDays, nextHtml, noPuzzle, redraw, sha
 import { count, esc, surname } from './profile-modal.js';
 import { tileRows } from './share-card.js';
 import { getTeamColor } from './utils.js';
+import { driverPath, linkTo } from './links.js';
 
 const LABELS = { country: 'Country', team: 'Team', first: 'First season', titles: 'Titles', wins: 'Wins', podiums: 'Podiums' };
 
@@ -50,7 +51,7 @@ function draw(box, day) {
         <p><i class="dg-key"><i class="ic ic-up" aria-hidden="true"></i></i><span><b>Up</b> means today's driver has more, or started later. Down means less, or earlier.</span></p>
         <p class="rc-note">Any of ${poolOf(careers).length} well-known drivers since 1950 can come up. Titles, wins and podiums are career totals so far.</p>
       </div>`}
-    ${day > 1 && answerOf(day - 1) ? `<p class="dg-yesterday">Yesterday's driver was <button type="button" class="pf-link-btn" data-profile="${esc(answerOf(day - 1).full_name)}">${esc(answerOf(day - 1).full_name)}</button>.</p>` : ''}`;
+    ${day > 1 && answerOf(day - 1) ? `<p class="dg-yesterday">Yesterday's driver was ${linkTo(driverPath(answerOf(day - 1).full_name), esc(answerOf(day - 1).full_name), 'pf-link-btn')}.</p>` : ''}`;
   justGuessed = false;
 }
 
@@ -107,7 +108,7 @@ function endHtml(day, today, answer, results) {
       </div>
       <div class="dg-actions">
         <button type="button" class="dg-guess" data-do="share"><i class="ic ic-send" aria-hidden="true"></i><span>Share result</span></button>
-        <button type="button" class="dg-more" data-profile="${esc(answer.full_name)}">See the full career</button>
+        ${linkTo(driverPath(answer.full_name), `See the full career`, 'dg-more')}
         ${nextHtml('Next driver')}
       </div>
       <div class="dg-stats">

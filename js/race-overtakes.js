@@ -67,7 +67,7 @@ export function renderOvertakes(container, { cache }) {
     const byLap = new Map();
     const listed = state.all || shown.length <= FIRST * 1.25 ? shown : shown.slice(0, FIRST);
     for (const o of listed) byLap.set(o.lap_number || 0, [...(byLap.get(o.lap_number || 0) || []), o]);
-    const mine = dn => { const d = driverOf(cache, dn); return isFavoriteDriver(d.name_acronym) || isFavoriteTeam(d.team_name); };
+    const mine = dn => { const d = driverOf(cache, dn); return isFavoriteDriver(d) || isFavoriteTeam(d.team_name); };
     const about = [state.driver && `with ${nameOf(cache, state.driver)}`, state.lap && `on lap ${state.lap}`].filter(Boolean).join(' ');
     list.innerHTML = `
       <div class="ro-bar">

@@ -14,12 +14,11 @@ import { pathToFileURL } from 'node:url';
 import { currentTeamName, FIRST_OLD_SEASON, LAST_OLD_SEASON } from '../js/old-seasons.js';
 import { photoKey } from '../js/driver-photos.js';
 import { teamPlaces } from '../js/career-stats.js';
+import { NOT_ABLE, NOT_STARTED, isClassified } from './results.mjs';
 
 const DATA = process.env.OUT_DIR || 'data';
 const readJson = async file => { try { return JSON.parse(await readFile(`${DATA}/${file}`, 'utf8')); } catch { return null; } };
 const round2 = v => Math.round(v * 100) / 100;
-const NOT_STARTED = /did not start|withdrew|excluded|did not qualify|did not prequalify/i;
-const NOT_ABLE = /injur|illness|unwell|safety concerns/i;
 
 /** "ZHOU Guanyu" and "Guanyu Zhou" are the same person */
 const personKey = name => photoKey(name).split(' ').sort().join(' ');
@@ -69,9 +68,7 @@ export async function buildCareers() {
       for (const r of rows) {
         const laps = Number(r.laps) || 0, grid = Number(r.grid) || 0;
         if (NOT_STARTED.test(r.status) || (NOT_ABLE.test(r.status) && !laps && !grid)) continue;
-        // Whoever did 90% of the distance is classified, also without reaching the finish
-        const classified = r.status !== 'Disqualified' && r.status !== 'Not classified'
-          && (/^Finished|^\+\d|^Lapped/.test(r.status) || laps >= Math.floor(most * 0.9) || Number(r.points) > 0);
+        const classified = isClassified(r, most);
         const { givenName, familyName, code, nationality } = file.drivers[r.d];
         const start = qualifying.get(r.d) || grid;
         add(driverFor(givenName, familyName, code, nationality), year, i, {

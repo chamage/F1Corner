@@ -55,7 +55,7 @@ function renderCommandFavorites(ctx) {
   const isEmpty = !standings.drivers?.length;
 
   if (fav.driver) {
-    const dIdx = (standings.drivers || []).findIndex(d => isFavoriteDriver(d.name_acronym));
+    const dIdx = (standings.drivers || []).findIndex(d => isFavoriteDriver(d));
     if (dIdx !== -1) {
       const d = standings.drivers[dIdx];
       const pos = dIdx + 1;
@@ -103,7 +103,7 @@ function renderCommandFavorites(ctx) {
         <div class="cmd-fav-card inactive" data-fav-edit="drivers">
           <div class="cmd-fav-card-main">
             <div class="cmd-fav-tag">Your driver</div>
-            <div class="cmd-fav-name">${cleanExternalData(fav.driver)} <span class="cmd-fav-team-sub">${isEmpty ? `no results yet in ${year}` : `not on the ${year} grid`}</span></div>
+            <div class="cmd-fav-name">${cleanExternalData(fav.driverName || fav.driver)} <span class="cmd-fav-team-sub">${isEmpty ? `no results yet in ${year}` : `not on the ${year} grid`}</span></div>
           </div>
           <span class="cmd-fav-change-pill">Change</span>
         </div>
@@ -260,7 +260,7 @@ function renderCommandStandings(standings, year) {
         color: getTeamColor(d.team_colour),
         name: d.full_name || d.name_acronym,
         sub: d.team_name || '',
-        isFav: isFavoriteDriver(d.name_acronym),
+        isFav: isFavoriteDriver(d),
         change: d.positionChange,
         isChampion: idx === 0 && (standings.isFinished || standings.driverClinched),
         gap: idx === 0 ? '' : formatPointsDiff(leaderPts, d.points),

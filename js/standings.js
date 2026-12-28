@@ -24,7 +24,7 @@ let displayMode = 'table'; // 'table', 'heatmap' or 'odds'
 function buildPinnedStandingsBarHTML(standings, isConstructors = false) {
   if (!standings) return '';
   if (!isConstructors) {
-    const idx = (standings.drivers || []).findIndex(d => isFavoriteDriver(d.name_acronym));
+    const idx = (standings.drivers || []).findIndex(d => isFavoriteDriver(d));
     if (idx === -1) return '';
     const d = standings.drivers[idx];
     const pos = idx + 1;
@@ -171,7 +171,7 @@ export function renderDriverStandings(standings, container) {
     const teamColor = getTeamColor(d.team_colour);
     const sparkId = `sparkline-driver-${d.name_acronym}`;
     const isChampion = i === 0 && (standings.isFinished || standings.driverClinched);
-    const isFavDriver = isFavoriteDriver(d.name_acronym);
+    const isFavDriver = isFavoriteDriver(d);
     const isFavTeamMember = isFavoriteTeam(d.team_name);
     const rowClasses = [
       isChampion ? 'champion-row' : '',
@@ -195,7 +195,7 @@ export function renderDriverStandings(standings, container) {
                 ${getDriverFlagImg(d.name_acronym, 'width:15px;box-shadow:none;border-radius:1px;flex-shrink:0;')}
                 <span class="driver-name-full">${d.full_name || d.name_acronym}</span>
                 <span class="driver-name-acronym">${d.name_acronym}</span>
-                <button type="button" class="row-fav-star-btn ${isFavDriver ? 'active' : ''}" data-fav-driver-btn="${d.name_acronym}" title="${isFavDriver ? 'Unpin Favorite Driver' : 'Pin as Favorite Driver'}" aria-label="Toggle favorite driver">
+                <button type="button" class="row-fav-star-btn ${isFavDriver ? 'active' : ''}" data-fav-driver-btn="${standings.drivers.indexOf(d)}" title="${isFavDriver ? 'Unpin Favorite Driver' : 'Pin as Favorite Driver'}" aria-label="Toggle favorite driver">
                   <i class="ic ic-${isFavDriver ? 'starred' : 'star'}" aria-hidden="true"></i>
                 </button>
                 ${isChampion ? `<span class="champion-badge ${!standings.isFinished ? 'clinched' : ''}" title="${standings.isFinished ? 'World Champion' : 'Has already won the title'}"><i class="ic ic-crown" aria-hidden="true"></i> <span class="badge-text">${standings.isFinished ? 'Champion' : 'Clinched'}</span></span>` : ''}
@@ -230,7 +230,7 @@ export function renderDriverStandings(standings, container) {
   container.querySelectorAll('[data-fav-driver-btn]').forEach(btn => {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
-      toggleFavoriteDriver(btn.dataset.favDriverBtn);
+      toggleFavoriteDriver(standings.drivers[btn.dataset.favDriverBtn]);
     });
   });
 
@@ -873,7 +873,7 @@ export function renderFinishingHeatmap(standings, container, type = 'drivers') {
       </td>`;
     };
 
-    const isHeatFav = isDrivers ? isFavoriteDriver(item.name_acronym) : isFavoriteTeam(item.team_name);
+    const isHeatFav = isDrivers ? isFavoriteDriver(item) : isFavoriteTeam(item.team_name);
     const heatStar = isHeatFav ? ' <i class="ic ic-starred fav-inline-star" title="Pinned Favorite" role="img" aria-label="Pinned Favorite"></i>' : '';
     html += `
       <tr ${isDrivers ? `data-driver="${item.name_acronym}"` : `data-team="${item.team_name}"`} class="${isHeatFav ? 'fav-pinned-row' : ''}">

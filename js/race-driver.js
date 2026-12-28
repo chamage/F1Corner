@@ -32,7 +32,7 @@ function frame(ctx) {
     photo: driver.headshot_url,
     flag: code ? `https://flagcdn.com/w640/${code}.png` : '',
     prev: ctx.prev, next: ctx.next,
-    pin: known ? { active: isFavoriteDriver(driver.name_acronym), toggle: () => toggleFavoriteDriver(driver.name_acronym) } : null
+    pin: known ? { active: isFavoriteDriver(driver), toggle: () => toggleFavoriteDriver(driver) } : null
   };
 }
 

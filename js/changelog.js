@@ -5,6 +5,14 @@
 
 /** [version, date, lines] */
 export const CHANGELOG = [
+  ["v4.13.0", "December 28, 2026", [
+    "Every driver and every team since 1950 has a page of its own, with the whole career or history. You can save it or send it to a friend.",
+    "New pages for every season, every race and every Grand Prix, with all winners, results and standings. They link to each other, so you can go from a race to its winner to a team.",
+    "A new History tab in the menu has all of them: drivers, teams, seasons and Grands Prix. Search them, filter by country, years or champions, and choose the order.",
+    "A Grand Prix shows every track it was held on, such as Madring, Catalunya and Jarama in Spain. Press one to see only its winners.",
+    "A race has a link to its page in its menu (three dots).",
+    "Your favorite driver is now only that driver. Before, choosing Max Verstappen also marked Jos Verstappen in older seasons."
+  ]],
   ["v4.12.0", "December 28, 2026", [
     "Every page has its own address, such as pitcorner.com/standings or pitcorner.com/f1-grid, so you can save it or send it to a friend. Old links still work.",
     "Links to PitCorner show a proper picture and description in chats and in search results.",

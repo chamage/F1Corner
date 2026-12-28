@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pitcorner-shell-v179'; // v179: an address for every page
+const CACHE_NAME = 'pitcorner-shell-v181'; // v181: new lists and pages under History
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -13,6 +13,11 @@ const STATIC_ASSETS = [
   './js/utils.js',
   './js/pages.js',
   './js/router.js',
+  './js/links.js',
+  './js/page.js',
+  './js/history.js',
+  './js/countries.js',
+  './js/page-hold.js',
   './js/ask.js',
   './js/season-data.js',
   './js/db.js',

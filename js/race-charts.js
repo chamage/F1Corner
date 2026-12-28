@@ -187,7 +187,7 @@ function chartBlock(container, cache, o) {
 }
 
 const groupsOf = (cache, drivers, extra = []) => {
-  const mine = drivers.filter(dn => { const d = driverOf(cache, dn); return isFavoriteDriver(d.name_acronym) || isFavoriteTeam(d.team_name); });
+  const mine = drivers.filter(dn => { const d = driverOf(cache, dn); return isFavoriteDriver(d) || isFavoriteTeam(d.team_name); });
   return [['the top 3', drivers.slice(0, 3)], ['the top 10', drivers.slice(0, 10)], ...extra, ...(mine.length ? [['my favorites', mine]] : []), ['everyone', drivers]];
 };
 
@@ -215,7 +215,7 @@ function secondTicks(low, high) {
 }
 
 /** The start of the list, plus the visitor's own driver */
-const inColour = (cache, drivers, chosen) => [...new Set([...chosen.filter(Boolean), ...drivers.filter(dn => isFavoriteDriver(driverOf(cache, dn).name_acronym))])];
+const inColour = (cache, drivers, chosen) => [...new Set([...chosen.filter(Boolean), ...drivers.filter(dn => isFavoriteDriver(driverOf(cache, dn)))])];
 
 /** Evens out single laps: the average of up to five laps in a row */
 const smooth = values => values.map((v, i) => {

@@ -5,6 +5,8 @@
 // The lists are made by scripts/build-drivers.mjs.
 // =============================================
 
+import { rootPath } from './links.js';
+
 const F1 = 'https://media.formula1.com/image/upload/';
 const COMMONS = 'https://upload.wikimedia.org/wikipedia/commons/';
 const COMMONS_SIZES = [120, 250, 330, 500, 960]; // the only widths Commons serves
@@ -23,17 +25,20 @@ export const photoKey = name => String(name || '').normalize('NFD').replace(/[\u
   .replace(/ø/gi, 'o').replace(/ł/gi, 'l').replace(/ß/g, 'ss').toLowerCase().replace(/\s+/g, ' ').trim();
 
 function load(file) {
-  loading[file] ||= fetch(`./data/${file}`).then(r => (r.ok ? r.json() : {})).catch(() => {
+  loading[file] ||= fetch(`${rootPath()}data/${file}`).then(r => (r.ok ? r.json() : {})).catch(() => {
     delete loading[file]; // try again next time
     return {};
   });
   return loading[file];
 }
 
+export const PHOTO_FILES = ['photos.json', 'photos-old.json', 'cars.json', 'logos.json'];
+/** For the build script, which reads the files itself */
+export const usePhotos = files => { [seasons, commons, cars, logos] = files; };
+
 /** Call before showing a season; photoOf() answers from what is loaded. */
 export async function loadPhotos() {
-  if (typeof window === 'undefined') return; // the build script has no use for photos
-  [seasons, commons, cars, logos] = await Promise.all(['photos.json', 'photos-old.json', 'cars.json', 'logos.json'].map(load));
+  if (typeof window !== 'undefined') usePhotos(await Promise.all(PHOTO_FILES.map(load)));
 }
 
 function find(driver, year) {

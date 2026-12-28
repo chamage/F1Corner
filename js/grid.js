@@ -12,6 +12,7 @@ import { GRID_GUESSES, answersFor, conditionsOf, flagOfCondition, labelOf, meets
 import { count, esc, surname } from './profile-modal.js';
 import { gridSquares } from './share-card.js';
 import { ask } from './ask.js';
+import { driverPath, linkTo } from './links.js';
 
 // { day: { g: [[square, driver, right], ...], end: 'won' | 'lost' } }
 const STORE = 'pitcorner_grid';
@@ -49,7 +50,7 @@ function squareHtml(grid, today, filled, cell, told) {
   }
   const free = all.filter(d => !told.has(d.key)), names = (free.length ? free : all).slice(0, 2);
   for (const d of names) told.add(d.key);
-  return `<td class="is-missed"><small>${all.length > names.length ? `${all.length} answers, such as` : 'Could be'}</small>${names.map(d => `<button type="button" class="pf-link-btn" data-profile="${esc(d.full_name)}">${esc(surname(d))}</button>`).join('')}</td>`;
+  return `<td class="is-missed"><small>${all.length > names.length ? `${all.length} answers, such as` : 'Could be'}</small>${names.map(d => `${linkTo(driverPath(d.full_name), esc(surname(d)), 'pf-link-btn')}`).join('')}</td>`;
 }
 
 let fresh = false; // a square was filled just now

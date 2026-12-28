@@ -23,6 +23,7 @@ import { showWeekendTimes } from './weekend-times.js';
 import { showButton } from './spoiler-switch.js';
 import { isHidden, isHiding } from './spoilers.js';
 import { goTo } from './router.js';
+import { racePath } from './links.js';
 
 let currentTab = 'results';
 let opened = null; // [sessionKey, meetingInfo] on screen or loading
@@ -1077,10 +1078,15 @@ export async function loadRaceDetail(sessionKey, meetingInfo, { scroll = true } 
     menu.hidden = false;
     menu.open = false;
     menu.querySelector('[data-act="standings"]').hidden = !showStandings;
+    // The page is made within hours after the race
+    const page = menu.querySelector('[data-act="page"]'), last = new Date([...roundEnds].find(([key]) => key === String(meetingInfo.meeting_key))?.[1]);
+    page.hidden = !(Date.now() - last > 12 * 3600e3 && allMeetingSessions.some(x => x.session_name === 'Race'));
+    page.href = racePath(year, meetingInfo.meeting_name);
     menu.onclick = async e => {
       const act = e.target.closest('[data-act]')?.dataset.act;
       if (!act) return;
       menu.open = false;
+      if (act === 'page') return; // a link
       if (act === 'times') showWeekendTimes(meetingInfo);
       else if (act === 'standings') showStandings();
       else if (await ask({

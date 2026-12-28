@@ -1,5 +1,5 @@
 // =============================================
-// PITCORNER — Compare two drivers over a season, or careers of drivers and teams (alltime.js, career.js, team-career.js)
+// PITCORNER — Compare two drivers over a season, or careers of drivers and teams (alltime.js)
 // Who leads and by how much, the season's totals side by side, then every race and qualifying.
 // Everything comes from the season that is already loaded.
 // =============================================
@@ -11,9 +11,7 @@ import { getFavorites, isFavoriteDriver, isFavoriteTeam } from './favorites.js';
 import { average, closeProfile, count, esc, isFinish, round2, surname } from './profile-modal.js';
 import { choice } from './race-parts.js';
 import { showAllTime } from './alltime.js';
-import { showCareer } from './career.js';
-import { showTeamCareer } from './team-career.js';
-import { goTo } from './router.js';
+import { currentPage, goTo, hrefOf } from './router.js';
 
 let drivers = [];
 let season = null;
@@ -30,15 +28,15 @@ window.addEventListener('pitcorner:favorites-changed', () => {
   if (drivers.length > 1 && $('#h2h-pairs')) drawPairs();
 });
 
-// ── This season, all time or one driver ──
+// ── This season or all time ──
 
-let mode = 'season';   // 'season' (drivers only), 'all' or 'one'
+let mode = 'season';   // 'season' (drivers only) or 'all'
 let kind = 'drivers';  // or 'teams'
 
 function drawMode() {
   const box = $('#h2h-mode'), focused = box.contains(document.activeElement) && document.activeElement.dataset.choose;
   box.innerHTML = choice('Drivers or teams', [['drivers', 'Drivers'], ['teams', 'Teams']], kind) + choice('What to show',
-    kind === 'teams' ? [['all', 'All time'], ['one', 'One team']] : [['season', `${seasonYear} season`], ['all', 'All time'], ['one', 'One driver']], mode);
+    kind === 'teams' ? [['all', 'All time']] : [['season', `${seasonYear} season`], ['all', 'All time']], mode);
   if (focused) box.querySelector(`[data-choose="${focused}"]`)?.focus({ preventScroll: true });
 }
 
@@ -48,11 +46,8 @@ function setMode(next, name = null, who = kind) {
   drawMode();
   $('#h2h-content').hidden = mode !== 'season';
   $('#h2h-alltime').hidden = mode !== 'all';
-  $('#h2h-career').hidden = mode !== 'one';
-  const teams = kind === 'teams';
-  $('#h2h > .section-title').textContent = mode === 'one' ? (teams ? 'Team history' : 'Driver career') : `Compare ${kind}`;
+  $('#h2h > .section-title').textContent = `Compare F1 ${kind}`;
   if (mode === 'all') showAllTime($('#h2h-alltime'), kind, name);
-  if (mode === 'one') (teams ? showTeamCareer : showCareer)($('#h2h-career'), name);
 }
 
 // What is on screen may hold a result that is now hidden
@@ -66,13 +61,12 @@ document.addEventListener('click', e => {
   }
   // Links in the pop-ups and on other pages
   if (e.target.closest('[data-compare]')) return setMode('season', null, 'drivers');
-  const link = e.target.closest('[data-career], [data-profile], [data-team-history], [data-team-compare]');
+  const link = e.target.closest('[data-career], [data-team-compare]');
   if (!link) return;
   closeProfile();
   goTo('h2h');
-  const { profile, career, teamHistory, teamCompare } = link.dataset;
-  if (teamHistory || teamCompare) setMode(teamHistory ? 'one' : 'all', teamHistory || teamCompare, 'teams');
-  else setMode(profile ? 'one' : 'all', profile || career, 'drivers');
+  const { career, teamCompare } = link.dataset;
+  setMode('all', teamCompare || career, teamCompare ? 'teams' : 'drivers');
   window.scrollTo({ top: 0, behavior: 'instant' });
 });
 
@@ -80,6 +74,12 @@ export async function initH2H(year) {
   const id = ++loadId;
   seasonYear = year;
   drawMode();
+  // From the page of a driver or a team: /compare?driver=Ayrton Senna
+  const asked = currentPage() === 'h2h' && new URLSearchParams(window.location.search), name = asked && (asked.get('driver') || asked.get('team'));
+  if (name) {
+    window.history.replaceState(null, '', hrefOf('h2h'));
+    setMode('all', name, asked.get('team') ? 'teams' : 'drivers');
+  }
   const container = $('#h2h-content');
   // The season may still be filling up: this runs again then, so keep what the visitor picked
   const isRefresh = shownYear === year;
@@ -164,7 +164,7 @@ function teammatePairs() {
 /** The visitor's own driver and teammate, or own team, or the top two */
 function firstPair() {
   const fav = getFavorites(), pairs = teammatePairs();
-  const mine = fav.driver && drivers.find(d => isFavoriteDriver(d.name_acronym));
+  const mine = fav.driver && drivers.find(isFavoriteDriver);
   if (mine) {
     const pair = pairs.find(p => p.includes(mine.name_acronym));
     const other = pair ? pair.find(code => code !== mine.name_acronym) : drivers.find(d => d !== mine).name_acronym;
@@ -177,7 +177,7 @@ function firstPair() {
 function drawPairs() {
   $('#h2h-pairs').innerHTML = `<span>Teammates</span>${teammatePairs().map(pair => {
     const d = byCode(pair[0]);
-    const mine = pair.some(isFavoriteDriver) || isFavoriteTeam(d.team_name);
+    const mine = pair.some(code => isFavoriteDriver(byCode(code))) || isFavoriteTeam(d.team_name);
     const on = pair.every(code => picked.includes(code));
     return `<button type="button" data-pair="${esc(pair.join('|'))}" aria-pressed="${on}" style="--team:${getTeamColor(d.team_colour)}">${mine ? '<i class="ic ic-starred fav-inline-star" aria-hidden="true"></i> ' : ''}${pair.map(code => esc(surname(byCode(code)))).join(' and ')}</button>`;
   }).join('')}`;

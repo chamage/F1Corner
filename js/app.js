@@ -195,6 +195,15 @@ async function init() {
     await redrawSeason(currentYear);
   });
 
+  // From the page of a race or season: /races?year=1988&race=1988_3, /standings?year=1988
+  const asked = ['calendar', 'standings'].includes(currentPage()) && new URLSearchParams(window.location.search);
+  if (asked && AVAILABLE_YEARS.includes(Number(asked.get('year')))) {
+    currentYear = Number(asked.get('year'));
+    if (currentYearDisplay) currentYearDisplay.textContent = currentYear;
+    if (asked.get('race')) openWhenLoaded(asked.get('race'));
+    window.history.replaceState(null, '', hrefOf(currentPage()));
+  }
+
   // Load everything
   loadAll(currentYear);
 

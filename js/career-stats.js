@@ -4,6 +4,7 @@
 // =============================================
 
 import { photoKey } from './driver-photos.js';
+import { rootPath } from './links.js';
 import { isHidden, seenUntil } from './spoilers.js';
 import { teamStatsOf } from './team-stats.js';
 
@@ -19,7 +20,7 @@ const ready = {};
  * @param all also the races the visitor hides, for games whose answers were chosen with them
  */
 export async function loadCareers({ all = false } = {}) {
-  loading ||= fetch('./data/careers.json').then(r => (r.ok ? r.json() : Promise.reject(new Error(`careers.json: ${r.status}`)))).catch(err => {
+  loading ||= fetch(`${rootPath()}data/careers.json`).then(r => (r.ok ? r.json() : Promise.reject(new Error(`careers.json: ${r.status}`)))).catch(err => {
     loading = null;
     throw err;
   });

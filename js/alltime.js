@@ -13,6 +13,7 @@ import { count, esc, fold, surname } from './profile-modal.js';
 import { getFavorites } from './favorites.js';
 import { findDriver, flagOf, span, stretches } from './driver-finder.js';
 import { getTeamColor, ordinal, readableColor, separateColor, $ } from './utils.js';
+import { driverPath, linkTo, teamPath } from './links.js';
 
 const DRIVER_PAIRS = [
   ['Lewis Hamilton', 'Michael Schumacher'], ['Ayrton Senna', 'Alain Prost'], ['Max Verstappen', 'Lewis Hamilton'],
@@ -73,8 +74,8 @@ export async function showAllTime(box, which, name = null) {
   sides = picked[kind];
   const named = name && find(name);
   if (named || !sides) {
-    const { driver, team } = getFavorites(), [one, two] = PAIRS()[0].map(find);
-    const favorite = isTeams() ? team && find(team) : driver && careers.drivers.find(d => d.name_acronym === driver && d.years.at(-1) === careers.through[0]);
+    const { driver, driverName, team } = getFavorites(), [one, two] = PAIRS()[0].map(find);
+    const favorite = isTeams() ? team && find(team) : (driverName ? find(driverName) : driver && careers.drivers.find(d => d.name_acronym === driver && d.years.at(-1) === careers.through[0]));
     const first = named || favorite || one;
     sides = [whole(first), whole([sides?.[1].who, one, two].find(d => d && d !== first))];
   }
@@ -171,7 +172,7 @@ function sideHtml(side, i) {
     <div class="at-years">
       <label><span>From</span><select data-end="from">${options(who.years, from)}</select></label>
       <label><span>to</span><select data-end="to">${options(who.years, to)}</select></label>
-      <button type="button" class="text-btn" ${who.isTeam ? 'data-team-history' : 'data-profile'}="${name}">${who.isTeam ? 'Full history' : 'Full career'}</button>
+      ${linkTo((who.isTeam ? teamPath : driverPath)(who.full_name), who.isTeam ? 'Full history' : 'Full career', 'text-btn')}
     </div>`;
 }
 

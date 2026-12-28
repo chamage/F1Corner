@@ -8,6 +8,7 @@
 //  - In-flight request deduplication
 // =============================================
 
+import { COUNTRY_CODES } from './countries.js';
 import { DRIVER_NATIONALITY, cleanExternalData } from './utils.js';
 import { unpackSeason } from './old-seasons.js';
 import { unpackRows } from './session-details.js';
@@ -152,49 +153,6 @@ const API_BASE = 'https://api.openf1.org/v1';
 const historicalSeasons = new Map();
 const jolpiWeekendCache = new Map(); // year_round -> normalized weekend driver-team entries
 const enrichedSessionDriversCache = new Map(); // sessionKey -> Promise<driver[]>
-
-const HISTORICAL_COUNTRY_CODES = {
-  'australia': 'au',
-  'austria': 'at',
-  'bahrain': 'bh',
-  'belgium': 'be',
-  'brazil': 'br',
-  'canada': 'ca',
-  'china': 'cn',
-  'france': 'fr',
-  'germany': 'de',
-  'great britain': 'gb',
-  'uk': 'gb',
-  'united kingdom': 'gb',
-  'hungary': 'hu',
-  'italy': 'it',
-  'japan': 'jp',
-  'malaysia': 'my',
-  'mexico': 'mx',
-  'monaco': 'mc',
-  'morocco': 'ma',
-  'netherlands': 'nl',
-  'portugal': 'pt',
-  'russia': 'ru',
-  'singapore': 'sg',
-  'south africa': 'za',
-  'spain': 'es',
-  'sweden': 'se',
-  'switzerland': 'ch',
-  'turkey': 'tr',
-  'uae': 'ae',
-  'united arab emirates': 'ae',
-  'usa': 'us',
-  'united states': 'us',
-  'azerbaijan': 'az',
-  'qatar': 'qa',
-  'saudi arabia': 'sa',
-  'india': 'in',
-  'korea': 'kr',
-  'argentina': 'ar',
-  'imola': 'it',
-  'san marino': 'sm'
-};
 
 const CONSTRUCTOR_COLORS = {
   'ferrari': 'EF1A2D',
@@ -571,7 +529,7 @@ function compileHistoricalSeason(year, { schedule: racesList, results: allRaceRe
     
     const country = r.Circuit.Location.country || 'Unknown';
     const countryLower = country.toLowerCase();
-    const countryCode = HISTORICAL_COUNTRY_CODES[countryLower] || 'un';
+    const countryCode = COUNTRY_CODES[countryLower] || 'un';
     const countryFlag = `https://flagcdn.com/w320/${countryCode}.png`;
     
     meetings.push({

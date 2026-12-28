@@ -4,6 +4,7 @@
 // =============================================
 
 import { getSeasonData, computeStandingsFromSeason } from './season-data.js';
+import { loadCareers, personKey } from './career-stats.js';
 import { currentTeamName } from './old-seasons.js';
 import { getTeamColor, getDriverFlagImg } from './utils.js';
 import { logoOf, photoAt } from './driver-photos.js';
@@ -21,14 +22,15 @@ let activeModalSearch = '';
 function loadFromStorage() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { driver: null, team: null };
+    if (!raw) return { driver: null, driverName: null, team: null };
     const parsed = JSON.parse(raw);
     return {
       driver: typeof parsed?.driver === 'string' && parsed.driver.trim() ? parsed.driver.trim() : null,
+      driverName: typeof parsed?.driverName === 'string' && parsed.driver ? parsed.driverName : null,
       team: typeof parsed?.team === 'string' && parsed.team.trim() ? parsed.team.trim() : null,
     };
   } catch {
-    return { driver: null, team: null };
+    return { driver: null, driverName: null, team: null };
   }
 }
 
@@ -51,20 +53,35 @@ export function getFavorites() {
   return { ...favState };
 }
 
-export function isFavoriteDriver(acronym) {
-  if (!acronym || !favState.driver) return false;
-  return favState.driver.toUpperCase() === String(acronym).trim().toUpperCase();
+/** Compares names: several drivers had the same code, such as VER for Jos and Max Verstappen */
+export function isFavoriteDriver(driver) {
+  if (!driver || !favState.driver) return false;
+  if (favState.driverName && driver.full_name) return personKey(favState.driverName) === personKey(driver.full_name);
+  return favState.driver.toUpperCase() === String(driver.name_acronym || '').trim().toUpperCase();
 }
+
+/** Favorites from before we kept the name: the code belongs to the driver who raced last with it */
+async function findDriverName() {
+  const code = favState.driver;
+  if (!code || favState.driverName) return;
+  const { drivers } = await loadCareers({ all: true });
+  const found = drivers.filter(d => (d.name_acronym || d.last.slice(0, 3)).toUpperCase() === code.toUpperCase()).sort((a, b) => b.years.at(-1) - a.years.at(-1))[0];
+  if (!found || favState.driver !== code || favState.driverName) return;
+  favState.driverName = found.full_name;
+  saveToStorage();
+  emitFavoritesChanged();
+}
+findDriverName().catch(err => console.warn('[Favorites] The name of the driver could not be looked up:', err));
 
 export function isFavoriteTeam(teamName) {
   if (!teamName || !favState.team) return false;
   return currentTeamName(favState.team).toLowerCase() === currentTeamName(String(teamName).trim()).toLowerCase();
 }
 
-export function setFavoriteDriver(acronym) {
-  const clean = typeof acronym === 'string' && acronym.trim() ? acronym.trim().toUpperCase() : null;
-  if (favState.driver === clean) return;
-  favState.driver = clean;
+/** @param driver from the standings, or null for none */
+export function setFavoriteDriver(driver) {
+  favState.driver = driver?.name_acronym?.trim().toUpperCase() || null;
+  favState.driverName = (favState.driver && driver.full_name) || null;
   saveToStorage();
   emitFavoritesChanged();
 }
@@ -77,13 +94,13 @@ export function setFavoriteTeam(teamName) {
   emitFavoritesChanged();
 }
 
-export function toggleFavoriteDriver(acronym) {
-  if (!acronym) return false;
-  if (isFavoriteDriver(acronym)) {
+export function toggleFavoriteDriver(driver) {
+  if (!driver) return false;
+  if (isFavoriteDriver(driver)) {
     setFavoriteDriver(null);
     return false;
   } else {
-    setFavoriteDriver(acronym);
+    setFavoriteDriver(driver);
     return true;
   }
 }
@@ -177,7 +194,7 @@ function renderFavoritesModalBody() {
   const q = activeModalSearch.trim().toLowerCase();
 
   const pinnedDriverObj = favState.driver
-    ? drivers.find(d => d.name_acronym?.toUpperCase() === favState.driver.toUpperCase())
+    ? drivers.find(isFavoriteDriver)
     : null;
   const pinnedTeamObj = favState.team
     ? constructors.find(t => isFavoriteTeam(t.team_name))
@@ -187,7 +204,7 @@ function renderFavoritesModalBody() {
     ? `
       <div class="fav-active-chip" style="--fav-chip-color:${pinnedDriverObj ? getTeamColor(pinnedDriverObj.team_colour) : 'var(--f1-red)'}">
         <i class="ic ic-starred" style="color:#ffd700;" aria-hidden="true"></i>
-        <span>Driver: <strong>${escapeAttr(pinnedDriverObj ? pinnedDriverObj.full_name : favState.driver)}</strong></span>
+        <span>Driver: <strong>${escapeAttr(pinnedDriverObj ? pinnedDriverObj.full_name : favState.driverName || favState.driver)}</strong></span>
         <button type="button" class="fav-chip-clear" id="fav-clear-driver" title="Unpin favorite driver" aria-label="Unpin favorite driver">✕</button>
       </div>
     `
@@ -219,7 +236,7 @@ function renderFavoritesModalBody() {
     } else {
       listHtml = `<div class="fav-picker-grid">
         ${filtered.map((d, idx) => {
-          const isPinned = isFavoriteDriver(d.name_acronym);
+          const isPinned = isFavoriteDriver(d);
           const color = getTeamColor(d.team_colour);
           const rank = drivers.indexOf(d) + 1;
           const avatar = d.headshot_url
@@ -227,7 +244,7 @@ function renderFavoritesModalBody() {
             : `<span class="fav-pick-monogram" style="border-color:${color};color:${color};">${escapeAttr(d.name_acronym)}</span>`;
 
           return `
-            <button type="button" class="fav-pick-card ${isPinned ? 'pinned' : ''}" data-pick-driver="${escapeAttr(d.name_acronym)}" style="--pick-color:${color}">
+            <button type="button" class="fav-pick-card ${isPinned ? 'pinned' : ''}" data-pick-driver="${rank - 1}" style="--pick-color:${color}">
               <span class="fav-pick-bar" style="background:${color}"></span>
               ${avatar}
               <div class="fav-pick-info">
@@ -359,7 +376,7 @@ function renderFavoritesModalBody() {
 
   modal.querySelectorAll('[data-pick-driver]').forEach(card => {
     card.addEventListener('click', () => {
-      toggleFavoriteDriver(card.dataset.pickDriver);
+      toggleFavoriteDriver(drivers[card.dataset.pickDriver]);
       renderFavoritesModalBody();
     });
   });

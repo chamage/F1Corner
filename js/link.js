@@ -12,6 +12,7 @@ import { announce, countsHtml, dateOf, loadDays, nextHtml, noPuzzle, redraw, sha
 import { LINK_TRIES, areMates, countWays, sharedBy, shortestWay, stepsFrom, teamsOfDriver } from './link-engine.js';
 import { count, esc, surname } from './profile-modal.js';
 import { linkChain } from './share-card.js';
+import { driverPath, linkTo } from './links.js';
 
 // { day: { g: [[driver, 'yes' closer | 'near' a teammate, but no closer | 'no', whose teammate], ...], way: [drivers named so far], end: 'won' | 'lost' } }
 const STORE = 'pitcorner_link';
@@ -45,7 +46,7 @@ function cardHtml(d, { teams = false, kind = '', side = '' } = {}) {
 
 /** A finished chain, with the team that joins each pair and links to the careers */
 const wayHtml = way => `<ol class="dl-way">${way.map((d, i) => `<li>${i ? `<p class="dl-join">${together(way[i - 1], d)}</p>` : ''}
-  <div class="dl-card ${i && i < way.length - 1 ? '' : 'is-end'}">${flagOf(d)}<div><h3><button type="button" class="pf-link-btn" data-profile="${esc(d.full_name)}">${esc(d.full_name)}</button></h3><p>${years(d)}</p></div></div></li>`).join('')}</ol>`;
+  <div class="dl-card ${i && i < way.length - 1 ? '' : 'is-end'}">${flagOf(d)}<div><h3>${linkTo(driverPath(d.full_name), esc(d.full_name), 'pf-link-btn')}</h3><p>${years(d)}</p></div></div></li>`).join('')}</ol>`;
 
 /** Why a name was wrong */
 function missOf(driver, last) {

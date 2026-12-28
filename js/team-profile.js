@@ -14,6 +14,7 @@ import {
   average, championshipSentence, compareTeammates, count, duelSection, esc, fastestLapBy, fold, groupMeetings, isClassified,
   isFinish, numberGroups, openProfile, resultCell, resultWords, resultsTable, round2, seasonChart, surname, titleChances
 } from './profile-modal.js';
+import { linkTo, teamPath } from './links.js';
 
 /**
  * @param {object} team - Row from standings.constructors
@@ -175,7 +176,7 @@ export function showTeamProfile(team, standings) {
         </div>
         ${highlights}
       </div>
-      <p class="pf-careers"><button type="button" class="text-btn" data-team-history="${esc(history)}">${esc(history)}: full history</button> <button type="button" class="text-btn" data-team-compare="${esc(history)}">Compare with any team</button></p>
+      <p class="pf-careers">${linkTo(teamPath(history), `${esc(history)}: full history`, 'text-btn')} <button type="button" class="text-btn" data-team-compare="${esc(history)}">Compare with any team</button></p>
       ${fold('All results', table)}
       ${entered.length ? fold('More numbers', numbers) : ''}
     `,

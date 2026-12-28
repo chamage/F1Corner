@@ -12,6 +12,7 @@ import {
   average, championshipSentence, compareTeammates, count, duelSection, esc, fastestLapBy, fold, groupMeetings, isClassified,
   isFinish, numberGroups, openProfile, resultCell, resultWords, resultsTable, round2, seasonChart, surname, titleChances
 } from './profile-modal.js';
+import { driverPath, linkTo } from './links.js';
 
 const FL_ICON = ' <i class="ic ic-speed pm-fl-icon" role="img" aria-label="Fastest lap" title="Fastest lap"></i>';
 
@@ -171,7 +172,7 @@ export function showDriverProfile(driver, standings, raceSessions) {
     flag: code ? `https://flagcdn.com/w640/${code}.png` : '',
     prev: stepTo(list[pos - 2]),
     next: pos > 0 ? stepTo(list[pos]) : null,
-    pin: { active: isFavoriteDriver(driver.name_acronym), toggle: () => toggleFavoriteDriver(driver.name_acronym) },
+    pin: { active: isFavoriteDriver(driver), toggle: () => toggleFavoriteDriver(driver) },
     isChampion: Boolean(clinch),
     summary: championshipSentence({ pos, clinch, standings, list, nameOf: surname }),
     stats: [
@@ -191,7 +192,7 @@ export function showDriverProfile(driver, standings, raceSessions) {
       </div>
       ${fold('All results', table)}
       ${entered.length ? fold('More numbers', numbers) : ''}
-      ${driver.full_name ? `<p class="pf-careers"><button type="button" class="text-btn" data-profile="${esc(driver.full_name)}">${esc(surname(driver))}'s full career</button> <button type="button" class="text-btn" data-career="${esc(driver.full_name)}">Compare ${esc(surname(driver))} with any driver since 1950</button></p>` : ''}
+      ${driver.full_name && entries.some(r => r.status !== 'DNS') ? `<p class="pf-careers">${linkTo(driverPath(driver.full_name), `${esc(surname(driver))}'s full career`, 'text-btn')} <button type="button" class="text-btn" data-career="${esc(driver.full_name)}">Compare ${esc(surname(driver))} with any driver since 1950</button></p>` : ''}
     `,
     onDriver: acronym => { const d = list.find(x => x.name_acronym === acronym); if (d) open(d); },
     onTeam: name => { const t = (standings?.constructors || []).find(x => x.team_name === name); if (t) showTeamProfile(t, standings); }

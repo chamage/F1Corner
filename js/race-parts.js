@@ -16,7 +16,7 @@ export const teamColorOf = (cache, dn) => getTeamColor(driverOf(cache, dn).team_
 
 /** Class and star for the visitor's own driver or team */
 export function favorite(driver) {
-  const mine = isFavoriteDriver(driver?.name_acronym);
+  const mine = isFavoriteDriver(driver);
   return {
     cls: mine ? 'is-fav' : isFavoriteTeam(driver?.team_name) ? 'is-fav-team' : '',
     star: mine ? '<i class="ic ic-starred fav-inline-star" role="img" aria-label="Your favorite"></i>' : ''

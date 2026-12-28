@@ -26,7 +26,7 @@ function linesOf(standings) {
     return {
       dn: teams ? item.team_name : item.name_acronym, color, dash: DASHES[Math.min(n, 2)], place: i + 1, points: item.points,
       code: teams ? shortTeam(item.team_name) : item.name_acronym, name: teams ? item.team_name : surname(item),
-      mine: teams ? isFavoriteTeam(item.team_name) : isFavoriteDriver(item.name_acronym), total: [0, ...(item.pointsHistory || []).map(round2)]
+      mine: teams ? isFavoriteTeam(item.team_name) : isFavoriteDriver(item), total: [0, ...(item.pointsHistory || []).map(round2)]
     };
   });
 }

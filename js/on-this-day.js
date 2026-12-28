@@ -6,6 +6,7 @@
 import { isHidden } from './spoilers.js';
 import { esc } from './profile-modal.js';
 import { $ } from './utils.js';
+import { driverPath, linkTo } from './links.js';
 
 const months = new Map();
 let shown = 0; // which of the day's moments is open
@@ -37,7 +38,7 @@ export async function drawOnThisDay(focus = false) {
       <p>${m.r ? `<b>${m.y} ${esc(m.r)}.</b> ` : `<b>${m.y} season.</b> `}${esc(m.t)}</p>
       <div class="td-links">
         ${m.r ? `<button type="button" class="text-btn" data-open-race="${esc(m.m)}" data-year="${m.y}">See the race</button>` : ''}
-        <button type="button" class="text-btn" data-profile="${esc(m.d)}">${esc(m.d)}'s career</button>
+        ${linkTo(driverPath(m.d), `${esc(m.d)}'s career`, 'text-btn')}
       </div>
     </div>
     ${moments.length > 1 ? `<div class="td-years" role="group" aria-label="More from this day">${moments.map((x, i) => `<button type="button" data-moment="${i}" aria-pressed="${i === shown}">${x.y}</button>`).join('')}</div>` : ''}`;

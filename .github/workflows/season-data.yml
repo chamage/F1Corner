@@ -58,7 +58,7 @@ jobs:
       - name: Save them to the repository
         if: always()
         run: |
-          git add data ./*.html sitemap.xml
+          git add data ./*.html sitemap.xml driver team season race grand-prix
           if git diff --cached --quiet; then
             echo "No new results"
             exit 0
